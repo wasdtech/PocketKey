@@ -1,0 +1,31 @@
+{
+  "qrcoder.zip": {
+    "id": "pkg:nuget/QRCoder@1.6.0",
+    "name": "QRCoder",
+    "version": "1.6.0",
+    "license": "MIT",
+    "url": "https://api.nuget.org/v3-flatcontainer/qrcoder/1.6.0/qrcoder.1.6.0.nupkg",
+    "sha256": "d84bffe9decf1fa2b8755610407959f998209029c3b6b95a1b282ceb9983a36f"
+  },
+  "QRCoder-LICENSE.txt": {
+    "url": "https://raw.githubusercontent.com/codebude/QRCoder/v1.6.0/LICENSE.txt",
+    "sha256": "044bd5eeee412a603a6e2b6201c7256da386788aaa4392be9870a5e899adea05"
+  },
+  "zxing.jar": {
+    "id": "pkg:maven/com.google.zxing/core@3.5.3",
+    "group": "com.google.zxing",
+    "name": "core",
+    "version": "3.5.3",
+    "license": "Apache-2.0",
+    "url": "https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar",
+    "sha256": "8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82"
+  },
+  "ZXing-LICENSE.txt": {
+    "url": "https://raw.githubusercontent.com/zxing/zxing/zxing-3.5.3/LICENSE",
+    "sha256": "3f62881f0566227a24b12e5a754cc79f39aaa94883038e95c94812e1f50af42f"
+  },
+  "wix.5.0.2.zip": {
+    "url": "https://api.nuget.org/v3-flatcontainer/wix/5.0.2/wix.5.0.2.nupkg",
+    "sha256": "f30ef0c74e2a986126539c5780be93ac24e8136eaf723b1937b26272703ae173"
+  }
+}

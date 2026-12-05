@@ -1,0 +1,9 @@
+.build/
+graphify-out/
+.signing/
+dist/
+*.p12
+*.jks
+*.keystore
+*-password.txt
+*.dpapi

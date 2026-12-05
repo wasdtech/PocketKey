@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="PocketKey" Manufacturer="PocketKey" Version="$(var.ProductVersion)"
+           UpgradeCode="{60F8B419-D03B-4A1C-A458-82D8335C06D3}" Scope="perUser" InstallerVersion="500">
+    <MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallInitialize"
+                  DowngradeErrorMessage="Uma versão mais nova do PocketKey já está instalada." />
+    <MediaTemplate EmbedCab="yes" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="REBOOT" Value="ReallySuppress" />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="UserPrograms" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="TecladoWiFi">
+          <Component Id="DesktopApplication" Guid="{54B7BC1E-B13F-42A0-B14F-5F62D8471396}">
+            <File Id="DesktopExe" Source="$(var.PayloadDir)\TecladoWiFi.exe" />
+            <File Id="QrLibrary" Source="$(var.PayloadDir)\QRCoder.dll" />
+            <File Id="QrLicense" Source="$(var.PayloadDir)\QRCoder-LICENSE.txt" />
+            <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="PocketKey"
+                      Target="[#DesktopExe]" WorkingDirectory="INSTALLFOLDER" />
+            <RemoveFile Id="LegacyShortcut" Directory="ProgramMenuFolder" Name="Teclado Wi-Fi.lnk" On="install" />
+            <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+            <RegistryValue Root="HKCU" Key="Software\TecladoWiFi\Installer" Name="Installed"
+                           Type="integer" Value="1" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <Feature Id="MainFeature" Title="PocketKey">
+      <ComponentRef Id="DesktopApplication" />
+    </Feature>
+  </Package>
+</Wix>
