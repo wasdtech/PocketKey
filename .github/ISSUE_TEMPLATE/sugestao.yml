@@ -1,0 +1,25 @@
+name: Sugestão
+description: Uma ideia de recurso ou de melhoria
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: O que você está tentando fazer
+      description: Descreva a situação em que o PocketKey não ajuda hoje.
+    validations:
+      required: true
+  - type: textarea
+    id: ideia
+    attributes:
+      label: Como você imagina a solução
+  - type: dropdown
+    id: plataforma
+    attributes:
+      label: Plataforma
+      options:
+        - Windows
+        - Android
+        - As duas
+    validations:
+      required: true

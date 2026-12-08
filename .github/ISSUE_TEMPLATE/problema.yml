@@ -1,0 +1,66 @@
+name: Problema
+description: Algo não funciona como deveria no Windows ou no Android
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Para falhas de segurança, use o [relato privado](https://github.com/wasdtech/PocketKey/security/advisories/new) em vez desta issue.
+  - type: input
+    id: windows
+    attributes:
+      label: Versão no Windows
+      description: Aparece em Atualizações, na janela do PocketKey.
+      placeholder: "0.8.1"
+    validations:
+      required: true
+  - type: input
+    id: android
+    attributes:
+      label: Versão no Android
+      description: Aparece em Atualizações, no app do celular.
+      placeholder: "0.8.1"
+    validations:
+      required: true
+  - type: input
+    id: aparelhos
+    attributes:
+      label: Aparelhos
+      description: Versão do Windows e modelo do celular com a versão do Android.
+      placeholder: "Windows 11 23H2 · Moto G54, Android 14"
+  - type: dropdown
+    id: area
+    attributes:
+      label: Onde acontece
+      options:
+        - Pareamento ou QR code
+        - Conexão ou reconexão
+        - Digitação ao vivo
+        - Revisar e enviar
+        - Teclas do PC
+        - Atualizações
+        - Instalação ou remoção
+        - Outro
+    validations:
+      required: true
+  - type: textarea
+    id: passos
+    attributes:
+      label: Passos para reproduzir
+      placeholder: |
+        1. No Windows, clique em Gerar QR code
+        2. No Android, toque em Escanear QR code
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: O que aconteceu e o que você esperava
+    validations:
+      required: true
+  - type: textarea
+    id: telas
+    attributes:
+      label: Capturas ou mensagens de erro
+      description: Cubra o QR code e endereços que você não queira mostrar.
