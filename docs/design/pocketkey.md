@@ -12,7 +12,7 @@ O PocketKey usa fundo grafite azulado, superfícies mais claras e verde-menta na
 | Android · **Teclas do PC** | **Navegação** reúne as setas, Home, End, Tab, Shift+Tab e Esc. **Edição** inclui copiar, colar, desfazer, Delete e selecionar tudo. Recortar e refazer aparecem quando o PC anuncia suporte | Setas, Home, End, Tab, Shift+Tab e Delete mantêm o painel aberto para toques repetidos. As demais teclas enviam o comando e fecham o painel. **Voltar** ou **×** fecha o painel e retorna ao editor |
 | Android · **Colar código** | Campo do código `twifi2\|…`, **Colar da área de transferência** e **Conectar com este código** | **Cancelar** ou Voltar retorna à tela inicial |
 | Android · **Atualizações** | Importação de pacote assinado por arquivo | **Voltar** retorna à tela inicial |
-| Android · **Idioma (Language)** | Lista dos dez idiomas, cada um escrito na própria língua, com o atual marcado | Ao escolher, o app salva a opção e redesenha a tela. **Cancelar** mantém o idioma atual |
+| Android · **Idioma (Language)** | Lista dos onze idiomas, cada um escrito na própria língua, com o atual marcado | Ao escolher, o app salva a opção e redesenha a tela. **Cancelar** mantém o idioma atual |
 | Windows · **Celular** | **Gerar QR code**, **Cancelar convite** e **Remover celular**. Cancelar invalida o convite ativo. Remover revoga o celular autorizado após confirmação | Fechar o menu conserva a sessão |
 | Windows · **Atualizações** | **Importar arquivo**, número da versão instalada e o submenu **Idioma (Language)**, que também está no menu da bandeja | Ao importar, o PocketKey pede para pausar antes de abrir o seletor. A escolha de idioma redesenha a janela na hora, sem interromper a sessão |
 

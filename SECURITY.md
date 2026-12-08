@@ -1,5 +1,7 @@
 # Política de segurança
 
+**Português** | [English](SECURITY.en.md)
+
 O PocketKey envia teclas para a janela ativa do Windows. Uma falha nele pode permitir que alguém digite no PC de outra pessoa, por isso relatos de segurança são tratados com prioridade.
 
 ## Versões atendidas

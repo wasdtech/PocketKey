@@ -17,15 +17,16 @@ public final class StringsSmoke {
 
     public static void main(String[] args) throws Exception {
         for (String problem : Strings.problems()) check(false, problem);
-        check(Strings.CODES.length == 10 && Strings.NAMES.length == 10, "a lista precisa ter os 10 idiomas");
+        check(Strings.CODES.length == 11 && Strings.NAMES.length == 11, "a lista precisa ter os 11 idiomas");
         check("pt".equals(Strings.resolve(Locale.forLanguageTag("pt-BR"))), "pt-BR");
         check("pt".equals(Strings.resolve(Locale.forLanguageTag("pt-PT"))), "pt-PT");
         check("en".equals(Strings.resolve(Locale.forLanguageTag("en-GB"))), "en-GB");
         check("fr".equals(Strings.resolve(Locale.forLanguageTag("fr-CA"))), "fr-CA");
         check("zh".equals(Strings.resolve(Locale.forLanguageTag("zh-CN"))), "zh-CN");
         check("zh".equals(Strings.resolve(Locale.forLanguageTag("zh-Hans-SG"))), "zh-Hans-SG");
-        check("pt".equals(Strings.resolve(Locale.forLanguageTag("zh-TW"))), "zh-TW cai no português");
-        check("pt".equals(Strings.resolve(Locale.forLanguageTag("zh-Hant-HK"))), "zh-Hant cai no português");
+        check("zh-Hant".equals(Strings.resolve(Locale.forLanguageTag("zh-TW"))), "zh-TW vai para o tradicional");
+        check("zh-Hant".equals(Strings.resolve(Locale.forLanguageTag("zh-MO"))), "zh-MO vai para o tradicional");
+        check("zh-Hant".equals(Strings.resolve(Locale.forLanguageTag("zh-Hant-HK"))), "zh-Hant vai para o tradicional");
         check("ar".equals(Strings.resolve(Locale.forLanguageTag("ar-SA"))), "ar-SA");
         check("ru".equals(Strings.resolve(Locale.forLanguageTag("ru-RU"))), "ru-RU");
         check("pt".equals(Strings.resolve(Locale.forLanguageTag("ko-KR"))), "ko-KR cai no português");

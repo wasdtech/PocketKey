@@ -1,5 +1,7 @@
 # PocketKey
 
+**Português** | [English](GUIDE.md)
+
 Use o teclado do Android para digitar na janela ativa do Windows pela rede local.
 
 **Versão 0.8.2.** O PocketKey ganhou ícone próprio na barra de tarefas, no menu Iniciar e em Aplicativos instalados do Windows. A 0.8.1 refinou a interface nas duas plataformas: visor na leitura do QR, contagem de validade do convite no Windows e sessão mantida por 30 segundos fora do app no Android. Em **Atualizações → Verificar atualizações**, o PocketKey consulta as versões publicadas no GitHub. O download e a instalação pedem confirmação. O painel **Teclas do PC** reúne as setas e as ações de edição. Com o celular e o PC atualizados, você também pode recortar e refazer no aplicativo aberto no Windows. Veja o [teclado no Android](docs/design/android-teclado.png), o [painel de atalhos](docs/design/android-atalhos.png) e a [janela de conexão no Windows](docs/design/windows-conexao.png).
@@ -31,7 +33,7 @@ Gere o QR no Windows e clique em **Copiar código**. Transfira o código complet
 
 ### Trocar o idioma
 
-Os dois apps estão em português (Brasil), inglês, espanhol, francês, alemão, chinês simplificado, hindi, árabe, russo e japonês. Na primeira abertura, cada app segue o idioma do sistema quando ele está nessa lista. Nos outros casos, abre em português. Para trocar, use **Idioma (Language)** na tela inicial do Android ou no botão **Atualizações** e no menu da bandeja do Windows. A troca vale na hora e fica salva no aparelho: no Android, nas preferências do app, e no Windows, em `%LOCALAPPDATA%\TecladoWiFi\language.txt`. Em árabe, as telas e os menus passam a ler da direita para a esquerda. Os códigos de convite e de confirmação continuam da esquerda para a direita.
+Os dois apps estão em português (Brasil), inglês, espanhol, francês, alemão, chinês simplificado, chinês tradicional, hindi, árabe, russo e japonês. Na primeira abertura, cada app segue o idioma do sistema quando ele está nessa lista. Nos outros casos, abre em português. Para trocar, use **Idioma (Language)** na tela inicial do Android ou no botão **Atualizações** e no menu da bandeja do Windows. A troca vale na hora e fica salva no aparelho: no Android, nas preferências do app, e no Windows, em `%LOCALAPPDATA%\TecladoWiFi\language.txt`. Em árabe, as telas e os menus passam a ler da direita para a esquerda. Os códigos de convite e de confirmação continuam da esquerda para a direita.
 
 ### Remover no Windows
 

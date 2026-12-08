@@ -23,7 +23,7 @@ internal static class Strings
     internal static readonly Language[] All =
     {
         new Language("pt", "Português (Brasil)"), new Language("en", "English"), new Language("es", "Español"),
-        new Language("fr", "Français"), new Language("de", "Deutsch"), new Language("zh", "简体中文"),
+        new Language("fr", "Français"), new Language("de", "Deutsch"), new Language("zh", "简体中文"), new Language("zh-Hant", "繁體中文"),
         new Language("hi", "हिन्दी"), new Language("ar", "العربية", true), new Language("ru", "Русский"),
         new Language("ja", "日本語")
     };
@@ -63,17 +63,17 @@ internal static class Strings
         return All[0];
     }
 
-    /// <summary>Idioma suportado mais próximo da cultura; chinês tradicional e idiomas fora da lista caem no português.</summary>
+    /// <summary>Idioma suportado mais próximo da cultura; chinês de Taiwan, Hong Kong e Macau vai para o tradicional; idiomas fora da lista caem no português.</summary>
     internal static string Resolve(CultureInfo culture)
     {
         for (var item = culture; item != null && !string.IsNullOrEmpty(item.Name); item = item.Parent)
         {
             string name = item.Name;
-            if (name == "zh-Hant" || name == "zh-TW" || name == "zh-HK" || name == "zh-MO" || name == "zh-CHT") return Default;
+            if (name == "zh-Hant" || name == "zh-TW" || name == "zh-HK" || name == "zh-MO" || name == "zh-CHT") return "zh-Hant";
             if (name == "zh-Hans" || name == "zh-CN" || name == "zh-SG" || name == "zh-CHS") return "zh";
         }
         string language = culture.TwoLetterISOLanguageName;
-        if (language == "zh") return culture.Name.Contains("Hant") ? Default : "zh";
+        if (language == "zh") return culture.Name.Contains("Hant") ? "zh-Hant" : "zh";
         foreach (var item in All) if (item.Code == language) return item.Code;
         return Default;
     }
@@ -711,6 +711,101 @@ internal static class Strings
             {"UpdateInvalidMetadata", "更新元数据无效。"},
             {"UpdateContentTooLarge", "内容超出允许的大小。"},
             {"SetupFailed", "无法打开安装程序。"},
+        };
+        Tables["zh-Hant"] = new Dictionary<string, string>
+        {
+            {"AppAlreadyOpen", "PocketKey 已經開啟。請按一下時鐘旁邊的圖示（可能隱藏在 ^ 中）。"},
+            {"InstallerLaunchFailed", "無法開啟 Windows Installer。請開啟 PocketKey 並重新匯入。"},
+            {"FatalClosing", "PocketKey 發生錯誤，即將關閉。請從開始功能表重新開啟。"},
+            {"FatalContinue", "PocketKey 發生未預期的錯誤。如果有功能停止運作，請關閉並重新開啟應用程式。"},
+            {"HeadingPc", "電腦連線"},
+            {"HeadingApproval", "確認配對"},
+            {"HeadingWaiting", "等待連線"},
+            {"HeadingConnected", "手機已連線"},
+            {"HeadingPaused", "連線已暫停"},
+            {"NetworkLabel", "區域網路"},
+            {"NetworkAccessible", "電腦在網路中的位址"},
+            {"GenerateQr", "產生 QR 碼"},
+            {"PairPhone", "配對手機"},
+            {"NoInvitation", "沒有有效的邀請"},
+            {"QrAccessible", "配對 QR 碼"},
+            {"CopyCode", "複製代碼"},
+            {"CancelInvitation", "取消邀請"},
+            {"Pause", "暫停"},
+            {"Resume", "繼續"},
+            {"Phone", "手機"},
+            {"Updates", "更新"},
+            {"ConfirmCode", "確認代碼"},
+            {"Decline", "拒絕"},
+            {"RemovePhone", "移除手機"},
+            {"ImportFile", "匯入檔案"},
+            {"CheckUpdates", "檢查更新"},
+            {"VersionNumber", "版本 {0}"},
+            {"Language", "語言"},
+            {"Open", "開啟"},
+            {"ImportUpdateFile", "匯入更新檔案"},
+            {"Exit", "結束"},
+            {"TrayHint", "PocketKey 仍在時鐘旁執行。按一下圖示即可開啟（可能隱藏在 ^ 中）。"},
+            {"QrExpired", "QR 碼已過期。請產生新的 QR 碼進行配對。"},
+            {"ExpiresIn", "{0}:{1:00} 後過期"},
+            {"ExpiresInSpoken", "QR 碼將在 {0} 分 {1} 秒後過期"},
+            {"CheckingGitHub", "正在查詢 GitHub…"},
+            {"UpToDate", "你使用的已是最新版本。"},
+            {"DownloadVersion", "下載 PocketKey {0} 版？"},
+            {"CheckFailed", "無法在 GitHub 上查詢版本。請檢查網路連線，或使用 更新 → 匯入檔案。"},
+            {"PauseToInstall", "暫停 PocketKey 以安裝更新？"},
+            {"PausedUpdateLater", "PocketKey 已暫停。如果決定稍後更新，請使用 繼續。"},
+            {"UpdateFileType", "PocketKey 更新"},
+            {"ImportTitle", "匯入更新 - 已安裝版本 {0}"},
+            {"VerifyingFile", "正在驗證更新檔案…"},
+            {"DownloadingUpdate", "正在下載並驗證更新…"},
+            {"OpenInstaller", "版本 {0} 已驗證。開啟 Windows 安裝程式？"},
+            {"UpdateCancelled", "更新已取消。目前的版本仍可使用。"},
+            {"UpdateVerifyFailed", "無法驗證更新檔案。"},
+            {"ConnectNetwork", "請將電腦連上區域網路，然後按一下 繼續。"},
+            {"ReceiverStartFailed", "無法啟動安全接收器。請檢查位址並嘗試 繼續。"},
+            {"AvailablePaired", "已就緒。請在 Android 上點選 連線到我的電腦。"},
+            {"AvailableNew", "已就緒。請產生 QR 碼以授權 Android。"},
+            {"ReceiverStopped", "PocketKey 已停止接受連線。請按一下 繼續。"},
+            {"ScanOrCopy", "用手機掃描 QR 碼，或複製邀請碼。"},
+            {"Copied", "已複製。請只把代碼傳送到要配對的手機。"},
+            {"ClipboardBusy", "剪貼簿正在使用中。請再複製一次。"},
+            {"InvitationCancelled", "邀請已取消。需要配對時請再產生 QR 碼。"},
+            {"ApprovalReplace", "請與手機上的代碼比對。如果是另一支手機，先前的手機將失去存取權限。"},
+            {"ApprovalFirst", "請比對手機上的代碼來確認配對。"},
+            {"ConfirmationSpoken", "確認碼 {0}"},
+            {"ConfirmationDescription", "{0}。請與手機比對。"},
+            {"Confirming", "正在確認配對…"},
+            {"DeclinedOrExpired", "要求已被拒絕或已過期。請產生新的 QR 碼。"},
+            {"ClickTargetField", "請按一下電腦上要輸入文字的欄位。"},
+            {"PausedResume", "PocketKey 已暫停。按一下 繼續 即可連線。"},
+            {"RemovePhoneQuestion", "移除已授權手機的存取權限？"},
+            {"Paused", "PocketKey 已暫停。"},
+            {"PhoneRemoved", "手機已移除。繼續接收器即可產生新的 QR 碼。"},
+            {"PhoneRemoveFailed", "無法移除手機。接收器維持暫停。"},
+            {"WindowsLocked", "Windows 已鎖定。請解除鎖定後按一下 繼續。"},
+            {"NetworkChanged", "網路已變更。請按一下 繼續 重新連線。"},
+            {"LanguageSaveFailed", "無法將語言儲存到設定檔。下次開啟 PocketKey 時將恢復為先前的語言。"},
+            {"ReceiverConnected", "手機已連線。請在電腦上開啟一個文字方塊。"},
+            {"ReceiverPairingUnavailable", "無法存取已儲存的配對。"},
+            {"ReceiverSecureSessionFailed", "無法建立安全工作階段。請產生新的 QR 碼後重試。"},
+            {"ReceiverDisconnected", "手機已中斷連線。請從 Android 重新連線。"},
+            {"UpdateInsecureDownload", "下載不安全。"},
+            {"UpdateDownloadTooLarge", "檔案超出允許的大小。"},
+            {"UpdateInvalidPublishedVersion", "發佈的版本無效。"},
+            {"UpdateVersionMismatch", "簽章版本與公布的版本不一致。"},
+            {"UpdateMsiMismatch", "MSI 與產品或簽章版本不符。"},
+            {"UpdateInvalidMsi", "此檔案不是有效的 MSI 更新安裝程式。"},
+            {"UpdatePackageTooLarge", "更新檔案超出限制。"},
+            {"UpdateInvalidFormat", "更新格式無效。"},
+            {"UpdateInvalidSignature", "更新套件簽章無效。"},
+            {"UpdateNotForWindows", "此更新套件不適用於 Windows。"},
+            {"UpdateMustBeNewer", "更新套件必須比已安裝的版本更新。"},
+            {"UpdateInstallerMismatch", "安裝程式的大小或類型不符。"},
+            {"UpdateInstallerTampered", "安裝程式已被修改或不完整。"},
+            {"UpdateInvalidMetadata", "更新中繼資料無效。"},
+            {"UpdateContentTooLarge", "內容超出允許的大小。"},
+            {"SetupFailed", "無法開啟安裝程式。"},
         };
         Tables["hi"] = new Dictionary<string, string>
         {

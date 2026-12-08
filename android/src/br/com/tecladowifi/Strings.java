@@ -12,9 +12,9 @@ import java.util.regex.Pattern;
 /** Idioma da interface: uma tabela por idioma, com o português do Brasil como padrão. Sem dependência do Android, para os testes. */
 final class Strings {
     static final String DEFAULT = "pt";
-    static final String[] CODES = {"pt", "en", "es", "fr", "de", "zh", "hi", "ar", "ru", "ja"};
+    static final String[] CODES = {"pt", "en", "es", "fr", "de", "zh", "zh-Hant", "hi", "ar", "ru", "ja"};
     /** Cada idioma escrito na própria língua, para que qualquer pessoa ache o seu na lista. */
-    static final String[] NAMES = {"Português (Brasil)", "English", "Español", "Français", "Deutsch", "简体中文",
+    static final String[] NAMES = {"Português (Brasil)", "English", "Español", "Français", "Deutsch", "简体中文", "繁體中文",
             "हिन्दी", "العربية", "Русский", "日本語"};
     private static final Map<String, Map<String, String>> TABLES = new HashMap<>();
     private static volatile String code = DEFAULT;
@@ -30,7 +30,7 @@ final class Strings {
     static void use(String candidate) { code = supports(candidate) ? candidate : DEFAULT; }
 
     static Locale locale() {
-        return Locale.forLanguageTag("zh".equals(code) ? "zh-CN" : "pt".equals(code) ? "pt-BR" : code);
+        return Locale.forLanguageTag("zh".equals(code) ? "zh-CN" : "zh-Hant".equals(code) ? "zh-TW" : "pt".equals(code) ? "pt-BR" : code);
     }
 
     /** Texto da chave no idioma atual; uma chave desconhecida volta como está, para nunca esconder uma mensagem. */
@@ -44,14 +44,14 @@ final class Strings {
 
     static boolean has(String key) { return key != null && TABLES.get(DEFAULT).containsKey(key); }
 
-    /** Idioma suportado mais próximo da localidade; chinês tradicional e idiomas fora da lista caem no português. */
+    /** Idioma suportado mais próximo da localidade; chinês de Taiwan, Hong Kong e Macau vai para o tradicional; idiomas fora da lista caem no português. */
     static String resolve(Locale locale) {
         if (locale == null) return DEFAULT;
         String language = locale.getLanguage();
         if ("zh".equals(language)) {
             String country = locale.getCountry();
             boolean traditional = "Hant".equals(locale.getScript()) || "TW".equals(country) || "HK".equals(country) || "MO".equals(country);
-            return traditional ? DEFAULT : "zh";
+            return traditional ? "zh-Hant" : "zh";
         }
         return supports(language) ? language : DEFAULT;
     }
@@ -954,6 +954,150 @@ final class Strings {
                 "UpdateSignatureUnverifiable", "无法验证更新包的签名。",
                 "UpdateInvalidFormat", "更新格式无效。",
                 "UpdateContentTooLarge", "内容超出允许的大小。");
+        table("zh-Hant",
+                "BackgroundTimeout", "離開應用程式 30 秒後已中斷連線。點選 連線 即可返回。",
+                "SavedPairingUnavailable", "已儲存的配對無法使用。請掃描新的 QR 碼。",
+                "SavedPcDescription", "我的電腦，配對位址 %1$s。開啟已儲存電腦的詳細資料",
+                "MyPc", "我的電腦",
+                "PairedAt", "已配對 · %1$s",
+                "ConnectMyPc", "連線到我的電腦",
+                "ScanQr", "掃描 QR 碼",
+                "PasteInvitationCode", "貼上邀請碼",
+                "Updates", "更新",
+                "Language", "語言",
+                "HowToConnect", "如何連線",
+                "Step1", "在電腦上開啟 PocketKey，並與這支手機連上同一個 Wi-Fi 網路。",
+                "Step2", "在電腦上按一下 產生 QR 碼。",
+                "Step3", "掃描 QR 碼，確認 4 位數字一致，然後在電腦上確認。",
+                "StepDescription", "第 %1$d 步：%2$s",
+                "CameraBlocked", "PocketKey 的相機權限已被封鎖。請在設定中允許，或使用 貼上邀請碼。",
+                "OpenAppSettings", "開啟應用程式設定",
+                "PairWithoutCamera", "如需不用相機配對，請使用 貼上邀請碼。",
+                "ScanHint", "請讓整個 QR 碼保持可見。必要時調高電腦螢幕亮度。",
+                "Cancel", "取消",
+                "CameraUnavailable", "相機無法使用。你可以貼上在電腦上產生的邀請碼。",
+                "CameraStopped", "相機已停止。請嘗試貼上邀請碼。",
+                "PasteCodeHint", "在電腦上產生 QR 碼並按一下 複製代碼。將邀請碼傳送到這支手機，然後貼到下方。",
+                "InvitationCode", "邀請碼",
+                "PasteFromClipboard", "從剪貼簿貼上",
+                "ClipboardEmpty", "剪貼簿是空的。請在電腦上複製代碼後重試。",
+                "ConnectWithCode", "使用此代碼連線",
+                "UseFullCode", "請使用電腦上 PocketKey 顯示的完整代碼。",
+                "OutsideNetwork", "此 QR 碼指向區域網路以外的位址。請在你電腦上的 PocketKey 中產生 QR 碼。",
+                "ReplacePcTitle", "取代已儲存的電腦？",
+                "ReplacePcMessage", "此 QR 碼來自另一台電腦（%1$s）。這支手機將忘記目前的電腦（%2$s）。",
+                "ReplacePc", "取代電腦",
+                "Forgetting", "正在從這支手機移除配對…",
+                "Forgotten", "這支手機已忘記該電腦。如需撤銷存取權限，請在 Windows 上移除手機。",
+                "ForgetFailed", "無法刪除配對。請重試。",
+                "SavedAddress", "已儲存的位址：%1$s",
+                "Back", "返回",
+                "ForgetPc", "忘記電腦",
+                "ForgetPcTitle", "忘記這台電腦？",
+                "ForgetPcMessage", "你需要重新配對才能再次在這台電腦上輸入。",
+                "Forget", "忘記",
+                "Connecting", "正在連線電腦…",
+                "AddressUpdated", "已連線。電腦位址已更新（%1$s）。",
+                "NotAuthorized", "Windows 未授權這支手機。請產生 QR 碼重新配對。",
+                "InvitationRejected", "邀請已被拒絕、已使用或已過期。請在電腦上產生新的 QR 碼。",
+                "IdentityFailed", "無法確認電腦的身分。請產生新的 QR 碼。",
+                "PcNotFound", "在 %1$s 找不到電腦。請確認電腦上的 PocketKey 已開啟且未暫停，並且兩者在同一個網路中。如果電腦更換了網路，請掃描新的 QR 碼。",
+                "PairingFailed", "無法完成配對。請檢查網路並使用新的 QR 碼重試。",
+                "WaitingConfirmation", "等待確認",
+                "CodeDescription", "代碼：%1$s",
+                "ConfirmOnWindows", "請在 Windows 上確認此代碼。",
+                "ConnectedToPc", "已連線到電腦",
+                "Review", "檢查",
+                "Live", "即時",
+                "ReviewHint", "輸入、貼上或口述文字",
+                "LiveHint", "點選此處輸入",
+                "Draft", "草稿",
+                "LiveTyping", "即時輸入",
+                "PcKeys", "電腦按鍵",
+                "Disconnect", "中斷連線",
+                "Enter", "Enter",
+                "Erase", "刪除",
+                "NewField", "新欄位",
+                "SendToPc", "傳送到電腦",
+                "WriteFirst", "請先輸入文字再傳送。",
+                "TooLong", "文字太長，無法一次傳送（約 4,000 個字元），或包含電腦不接受的字元。請分段傳送。",
+                "Sending", "正在傳送…",
+                "DeliveryUnconfirmed", "未確認送達。重新傳送前請檢查電腦。草稿已保留。",
+                "TextSent", "文字已傳送。",
+                "PartialSend", "Windows 拒絕了文字或只接受了一部分。請檢查電腦。",
+                "ClosePcKeys", "關閉電腦按鍵",
+                "Navigation", "導覽",
+                "Editing", "編輯",
+                "Copy", "複製",
+                "Paste", "貼上",
+                "Undo", "復原",
+                "Cut", "剪下",
+                "Redo", "重做",
+                "SelectAll", "全選",
+                "TooManyKeys", "一次傳送的按鍵太多。重新連線前請檢查電腦。",
+                "TypingPaused", "輸入已暫停。重新連線前請檢查電腦上的文字。",
+                "TypingRefused", "Windows 拒絕了輸入。請開啟一個一般欄位並重新連線。",
+                "HeartbeatLost", "與電腦的連線已中斷。電腦上的 PocketKey 啟用後請重新連線。",
+                "ConnectionClosed", "連線已中斷。重新連線前請檢查文字是否已送達電腦。",
+                "ScanToConnect", "掃描電腦上的 QR 碼進行連線。",
+                "PhoneDisconnected", "手機已與電腦中斷連線。",
+                "KeyTab", "Tab",
+                "KeyShiftTab", "Shift+Tab",
+                "KeyEsc", "Esc",
+                "KeyLeft", "左方向鍵",
+                "KeyRight", "右方向鍵",
+                "KeyUp", "上方向鍵",
+                "KeyDown", "下方向鍵",
+                "KeyHome", "Home",
+                "KeyEnd", "End",
+                "KeyDelete", "Delete",
+                "KeyCtrlA", "Ctrl+A · 全選",
+                "KeyCtrlC", "Ctrl+C · 複製",
+                "KeyCtrlV", "Ctrl+V · 貼到電腦",
+                "KeyCtrlZ", "Ctrl+Z · 復原",
+                "KeyCtrlX", "Ctrl+X · 剪下",
+                "KeyCtrlY", "Ctrl+Y · 重做",
+                "InstalledVersionChoose", "已安裝版本：%1$s。請選擇適用於 Android 的 .twupdate 檔案。",
+                "ChooseUpdate", "請選擇適用於 Android 的 .twupdate 檔案。",
+                "CheckUpdates", "檢查更新",
+                "ImportFile", "匯入檔案",
+                "NoFilePicker", "Android 未提供檔案選擇器。",
+                "InstallNotAllowed", "未獲准安裝。你可以再次匯入檔案。",
+                "CheckingGitHub", "正在查詢 GitHub…",
+                "UpToDate", "你使用的已是最新版本。",
+                "UpdateAvailable", "有可用的更新",
+                "DownloadVersion", "下載 PocketKey %1$s 版？",
+                "Download", "下載",
+                "DownloadCancelled", "下載已取消。",
+                "CheckFailed", "無法在 GitHub 上查詢版本。",
+                "VerifyingPackage", "正在驗證更新套件…",
+                "DownloadingUpdate", "正在下載並驗證更新…",
+                "CannotOpenFile", "Android 無法開啟所選的檔案。",
+                "VersionMismatch", "簽章版本與公布的版本不一致。",
+                "VerifyFailed", "無法驗證更新套件。",
+                "ApkMismatch", "APK 與已安裝的應用程式、版本或憑證不符。",
+                "ApkCertificateUnknown", "無法識別 APK 的憑證。",
+                "VersionVerified", "版本 %1$s 已驗證。",
+                "UpdateVerified", "更新已驗證",
+                "OpenAndroidConfirmation", "開啟 Android 確認畫面以安裝 %1$s 版？",
+                "AuthorizeInstaller", "請允許 PocketKey 開啟 Android 安裝程式，然後返回確認更新。",
+                "UpdateCancelled", "更新已取消。",
+                "Install", "安裝",
+                "OpenSettings", "開啟設定",
+                "NoInstallPermission", "Android 未提供安裝權限。",
+                "PreparingConfirmation", "正在準備 Android 確認畫面…",
+                "InstallerOpenFailed", "無法開啟 Android 安裝程式。",
+                "FinishOnAndroid", "請在 Android 畫面上完成更新。",
+                "Updated", "PocketKey 已更新。",
+                "AndroidDidNotFinish", "Android 未完成更新。",
+                "UpdateInvalidSignature", "更新套件簽章無效。",
+                "UpdateNotForAndroid", "此更新套件不適用於 Android。",
+                "UpdateMustBeNewer", "更新套件必須比已安裝的版本更新。",
+                "UpdateInstallerTooLarge", "安裝程式超出允許的大小。",
+                "UpdateInstallerTampered", "安裝程式已被修改或不完整。",
+                "UpdateSignatureUnverifiable", "無法驗證更新套件的簽章。",
+                "UpdateInvalidFormat", "更新格式無效。",
+                "UpdateContentTooLarge", "內容超出允許的大小。");
         table("hi",
                 "BackgroundTimeout", "ऐप से 30 सेकंड बाहर रहने पर डिस्कनेक्ट हो गया। वापस आने के लिए कनेक्ट करें पर टैप करें।",
                 "SavedPairingUnavailable", "सेव की गई पेयरिंग उपलब्ध नहीं है। नया QR कोड स्कैन करें।",

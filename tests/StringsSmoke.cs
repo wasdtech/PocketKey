@@ -17,14 +17,17 @@ internal static class StringsSmoke
     private static int Main(string[] args)
     {
         foreach (var problem in Strings.Problems()) Check(false, problem);
-        Check(Strings.All.Length == 10, "a lista precisa ter os 10 idiomas");
+        Check(Strings.All.Length == 11, "a lista precisa ter os 11 idiomas");
         Check(Strings.Resolve(new CultureInfo("pt-BR")) == "pt", "pt-BR");
         Check(Strings.Resolve(new CultureInfo("pt-PT")) == "pt", "pt-PT");
         Check(Strings.Resolve(new CultureInfo("en-GB")) == "en", "en-GB");
         Check(Strings.Resolve(new CultureInfo("es-MX")) == "es", "es-MX");
         Check(Strings.Resolve(new CultureInfo("de-AT")) == "de", "de-AT");
         Check(Strings.Resolve(new CultureInfo("zh-CN")) == "zh", "zh-CN");
-        Check(Strings.Resolve(new CultureInfo("zh-TW")) == "pt", "zh-TW cai no português");
+        Check(Strings.Resolve(new CultureInfo("zh-TW")) == "zh-Hant", "zh-TW vai para o tradicional");
+        Check(Strings.Resolve(new CultureInfo("zh-HK")) == "zh-Hant", "zh-HK vai para o tradicional");
+        Check(Strings.Resolve(new CultureInfo("zh-Hant")) == "zh-Hant", "zh-Hant vai para o tradicional");
+        Check(Strings.Resolve(new CultureInfo("zh-SG")) == "zh", "zh-SG vai para o simplificado");
         Check(Strings.Resolve(new CultureInfo("ar-EG")) == "ar", "ar-EG");
         Check(Strings.Resolve(new CultureInfo("hi-IN")) == "hi", "hi-IN");
         Check(Strings.Resolve(new CultureInfo("ja-JP")) == "ja", "ja-JP");
