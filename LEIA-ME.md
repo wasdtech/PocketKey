@@ -4,7 +4,7 @@ Use o teclado do Android para digitar na janela ativa do Windows pela rede local
 
 **Versão 0.8.2.** O PocketKey ganhou ícone próprio na barra de tarefas, no menu Iniciar e em Aplicativos instalados do Windows. A 0.8.1 refinou a interface nas duas plataformas: visor na leitura do QR, contagem de validade do convite no Windows e sessão mantida por 30 segundos fora do app no Android. Em **Atualizações → Verificar atualizações**, o PocketKey consulta as versões publicadas no GitHub. O download e a instalação pedem confirmação. O painel **Teclas do PC** reúne as setas e as ações de edição. Com o celular e o PC atualizados, você também pode recortar e refazer no aplicativo aberto no Windows. Veja o [teclado no Android](docs/design/android-teclado.png), o [painel de atalhos](docs/design/android-atalhos.png) e a [janela de conexão no Windows](docs/design/windows-conexao.png).
 
-**Para uma instalação nova:** [Windows](https://github.com/wasdtech/PocketKey/releases/download/v0.8.2/PocketKey-Windows.msi) · [Android](https://github.com/wasdtech/PocketKey/releases/download/v0.8.2/PocketKey-Android.apk)
+**Para uma instalação nova:** [Windows](https://github.com/wasdtech/PocketKey/releases/latest/download/PocketKey-Windows.msi) · [Android](https://github.com/wasdtech/PocketKey/releases/latest/download/PocketKey-Android.apk)
 
 ## Instalação
 
@@ -13,13 +13,13 @@ Use o teclado do Android para digitar na janela ativa do Windows pela rede local
 3. Conecte os dois aparelhos à mesma rede local. O PC também pode usar um cabo conectado ao mesmo roteador. Se o Firewall do Windows pedir permissão, permita o PocketKey nas redes privadas.
 4. No Windows, clique em **Gerar QR code**. No Android, toque em **Escanear QR code**, permita o acesso à câmera e aponte para o código na tela do PC.
 5. O Android mostra **Aguardando confirmação** e o código de quatro dígitos. Confira se ele é igual ao do Windows e clique em **Confirmar código**. Clique onde quer escrever no PC e digite pelo celular.
-6. Da próxima vez, com o receptor ativo e o mesmo endereço de rede, abra o app do Android e toque em **Conectar ao meu PC**.
+6. Da próxima vez, com o PocketKey ativo no PC e na mesma rede, abra o app do Android e toque em **Conectar ao meu PC**.
 
 Para instalar o atualizador pela primeira vez, abra o APK ou MSI desta distribuição sobre a instalação anterior. No Android, confirme **Atualizar**. Se houver conflito de assinatura, mantenha o app instalado e confira se abriu o APK de distribuição. A versão com `Development` no nome usa uma assinatura de teste.
 
 ### Atualizar por arquivo
 
-Em **Atualizações → Importar arquivo**, escolha o pacote do seu sistema. Confira a versão e confirme no instalador. Quem usa o atualizador da 0.6 ou da 0.6.1 pode importar o PocketKey 0.8.2 diretamente. [Atualização Windows](https://github.com/wasdtech/PocketKey/releases/download/v0.8.2/PocketKey-Windows-0.8.2.twupdate) · [Atualização Android](https://github.com/wasdtech/PocketKey/releases/download/v0.8.2/PocketKey-Android-0.8.2.twupdate)
+Em **Atualizações → Importar arquivo**, escolha o pacote do seu sistema. Confira a versão e confirme no instalador. Quem usa o atualizador da 0.6 ou da 0.6.1 pode importar a versão atual diretamente. Os pacotes `PocketKey-Windows-<versão>.twupdate` e `PocketKey-Android-<versão>.twupdate` ficam na [página da última versão](https://github.com/wasdtech/PocketKey/releases/latest).
 
 Quem usa a 0.7, 0.7.1 ou 0.7.2 também pode importar esses pacotes diretamente. Se **Recortar** e **Refazer** ainda não aparecerem, confira a versão em **Atualizações** nos dois aparelhos e reconecte o celular.
 
@@ -27,7 +27,7 @@ Se o PC mostrar mais de um endereço, selecione o endereço da rede em que o cel
 
 ### Parear sem a câmera
 
-Gere o QR no Windows e clique em **Copiar código**. Transfira o código completo somente para o Android que vai parear. No celular, toque em **Colar código de pareamento**, cole o conteúdo e toque em **Conectar com este código**. Compare e confirme os quatro dígitos no PC como no pareamento pela câmera. O convite também vence em cinco minutos quando usado dessa forma.
+Gere o QR no Windows e clique em **Copiar código**. Transfira o código completo somente para o Android que vai parear. No celular, toque em **Colar código do convite**, cole o conteúdo e toque em **Conectar com este código**. Compare e confirme os quatro dígitos no PC como no pareamento pela câmera. O convite também vence em cinco minutos quando usado dessa forma.
 
 ### Remover no Windows
 
@@ -37,8 +37,8 @@ Saia do PocketKey pela bandeja. Abra **Configurações → Aplicativos → Aplic
 
 - O texto é enviado diretamente ao PC por uma conexão TLS autenticada com o QR code. O aplicativo não salva o texto nem envia dados a um servidor externo.
 - Cada QR code vale por cinco minutos e permite concluir um único pareamento. Aprovar outro celular substitui o anterior.
-- Para cancelar só o convite, abra **Celular → Cancelar QR** no Windows ou pressione **Esc** com a janela do PocketKey em foco.
-- **Pausar** encerra a conexão atual e cancela o QR. **Retomar** volta a aceitar seu celular. Bloquear o Windows também pausa o receptor e exige **Retomar** depois do desbloqueio.
+- Para cancelar só o convite, abra **Celular → Cancelar convite**, o botão **Cancelar convite** ao lado do QR no Windows ou pressione **Esc** com a janela do PocketKey em foco.
+- **Pausar** encerra a conexão atual e cancela o QR. **Retomar** volta a aceitar seu celular. Bloquear o Windows também pausa o PocketKey e exige **Retomar** depois do desbloqueio.
 - **Celular → Remover celular** no Windows revoga a autorização. **Meu PC → Esquecer PC** no Android apaga a credencial daquele telefone.
 - A tela do celular acompanha o que você escreve pelo app. Para corrigir palavras enviadas ao Windows, mantenha o cursor no final do texto enquanto estiver digitando pelo celular.
 - A digitação funciona em campos de texto comuns. Telas protegidas do Windows e aplicativos executados como administrador podem recusar a entrada.

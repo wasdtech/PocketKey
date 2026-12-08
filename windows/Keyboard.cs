@@ -59,18 +59,24 @@ internal static class Keyboard
             return SendShortcut(text, Transmit);
         }
         var events = new List<Input>();
-        if (action == 1) Add(events, 0x0D, 0, 0);
-        else if (action == 2) Add(events, 0x08, 0, 0);
+        bool virtualKeys = false;
+        if (action == 1) { Add(events, 0x0D, 0, 0); virtualKeys = true; }
+        else if (action == 2) { Add(events, 0x08, 0, 0); virtualKeys = true; }
         else foreach (char character in text)
         {
-            if (character == '\n') Add(events, 0x0D, 0, 0);
-            else if (character == '\t') Add(events, 0x09, 0, 0);
+            if (character == '\n') { Add(events, 0x0D, 0, 0); virtualKeys = true; }
+            else if (character == '\t') { Add(events, 0x09, 0, 0); virtualKeys = true; }
             else if (!char.IsControl(character)) Add(events, 0, character, 4);
         }
+        // Enter, Backspace e Tab são teclas reais: com Ctrl, Alt ou Win presos no PC virariam outro comando
+        // (Alt+Tab, Ctrl+Enter). Shift fica de fora porque Shift+Enter é uso legítimo.
+        if (virtualKeys && CommandModifierDown()) return false;
         return events.Count == 0 || Transmit(events.ToArray()) == events.Count;
     }
 
     private static bool IsDown(int key) { return GetAsyncKeyState(key) < 0; }
+
+    private static bool CommandModifierDown() { return IsDown(0x11) || IsDown(0x12) || IsDown(0x5B) || IsDown(0x5C); }
 
     private static uint Transmit(Input[] events)
     {

@@ -24,14 +24,22 @@ internal sealed class PairingStore
     internal X509Certificate2 OpenIdentity()
     {
         const string name = "identity.dat";
-        byte[] saved = Read(name);
+        byte[] saved;
+        // Uma identidade que o DPAPI não abre mais (senha redefinida por um administrador, perfil migrado,
+        // arquivo corrompido) é tratada como ausente: uma nova é criada e o celular precisa parear de novo.
+        try { saved = Read(name); }
+        catch (CryptographicException) { saved = null; }
         if (saved != null)
         {
-            X509Certificate2 certificate;
+            X509Certificate2 certificate = null;
             try { certificate = Import(saved); }
+            catch (CryptographicException) { }
             finally { Array.Clear(saved, 0, saved.Length); }
-            if (certificate.NotAfter > DateTime.Now && certificate.HasPrivateKey) return certificate;
-            certificate.Dispose();
+            if (certificate != null)
+            {
+                if (certificate.NotAfter > DateTime.Now && certificate.HasPrivateKey) return certificate;
+                certificate.Dispose();
+            }
         }
 
         using (var rsa = RSA.Create(2048))

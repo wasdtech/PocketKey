@@ -35,12 +35,12 @@ final class Connection implements AutoCloseable {
         final String address;
         final byte[] token;
         final byte[] fingerprint;
-        final boolean modern;
 
         Invitation(String code) {
             if (code.length() > 160) throw new IllegalArgumentException("QR code inválido");
             String[] parts = code.split("\\|", -1);
-            if (parts.length != 5 || !(parts[0].equals("twifi1") || parts[0].equals("twifi2")) ||
+            // Só twifi2: o twifi1 da 0.2 abria sessão sem credencial nem código de confirmação.
+            if (parts.length != 5 || !parts[0].equals("twifi2") ||
                     !parts[2].equals("39483") || !isAddress(parts[1])) {
                 throw new IllegalArgumentException("QR code inválido");
             }
@@ -48,8 +48,21 @@ final class Connection implements AutoCloseable {
             fingerprint = Base64.decode(parts[4], Base64.NO_WRAP);
             if (token.length != 32 || fingerprint.length != 32) throw new IllegalArgumentException("QR code inválido");
             address = parts[1];
-            modern = parts[0].equals("twifi2");
         }
+    }
+
+    /**
+     * Endereços que um PocketKey na rede local pode ter: faixas privadas, mais 100.64/10 (CGNAT e Tailscale).
+     * Um QR ou código colado que aponte para a internet, para o próprio celular ou para link-local é recusado,
+     * para que um código plantado não desvie a digitação para um servidor de outra pessoa.
+     */
+    static boolean isLocalNetwork(String address) {
+        if (!isAddress(address)) return false;
+        String[] parts = address.split("\\.");
+        int a = Integer.parseInt(parts[0]), b = Integer.parseInt(parts[1]);
+        int d = Integer.parseInt(parts[3]);
+        if (d == 0 || d == 255) return false;
+        return a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) || (a == 100 && b >= 64 && b <= 127);
     }
 
     static boolean isAddress(String address) {
@@ -61,14 +74,12 @@ final class Connection implements AutoCloseable {
     }
 
     void pair(Invitation invitation, TrustedPc pc) throws Exception {
-        SSLSocket socket = invitation.modern ? openModern(invitation.address, invitation.fingerprint)
-                : open(invitation.address, invitation.fingerprint);
-        if (invitation.modern) {
-            socket.setSoTimeout(32000);
-            output.writeByte(1);
-        }
+        SSLSocket socket = openModern(invitation.address, invitation.fingerprint);
+        // O Windows espera até 25 s pela confirmação local; o celular aguarda um pouco mais.
+        socket.setSoTimeout(32000);
+        output.writeByte(1);
         output.write(invitation.token);
-        if (invitation.modern) output.write(pc.credential);
+        output.write(pc.credential);
         finishAuthentication();
         socket.setSoTimeout(5000);
     }

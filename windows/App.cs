@@ -43,7 +43,6 @@ internal sealed class App : Form
     private readonly PocketButton cancelInvitation = new PocketButton();
     private readonly Label approvalText = new Label();
     private readonly Label approvalCode = new Label();
-    private readonly Panel pairingPulse = new Panel();
     private readonly PocketButton approve = new PocketButton();
     private readonly PocketButton decline = new PocketButton();
     private readonly PocketButton updates = new PocketButton();
@@ -66,10 +65,18 @@ internal sealed class App : Form
     private bool arranging;
     private bool trayHintShown;
     private int pulseStep;
+    // Janela em que a pessoa estava antes do pedido de pareamento: o foco volta para ela ao decidir.
+    private IntPtr approvalReturnWindow;
+    private uint approvalReturnProcess;
+    private bool approvalWindowWasVisible;
 
     [STAThread]
     private static void Main()
     {
+        // Um erro inesperado vira uma mensagem curta em vez do diálogo de stack trace ou de um fechamento mudo.
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (sender, args) => ReportFatal(args.Exception, false);
+        AppDomain.CurrentDomain.UnhandledException += (sender, args) => ReportFatal(args.ExceptionObject as Exception, true);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         bool first;
@@ -92,8 +99,22 @@ internal sealed class App : Form
                     }
                 }
             }
-            else MessageBox.Show("O PocketKey já está aberto. Procure o ícone perto do relógio.", AppName);
+            else MessageBox.Show("O PocketKey já está aberto. Clique no ícone dele perto do relógio (pode estar escondido em ^).", AppName);
         }
+    }
+
+    private static void ReportFatal(Exception error, bool terminating)
+    {
+        try
+        {
+            string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TecladoWiFi");
+            Directory.CreateDirectory(folder);
+            File.AppendAllText(Path.Combine(folder, "erros.log"), DateTime.Now.ToString("s") + " " + error + Environment.NewLine);
+        }
+        catch (Exception) { }
+        MessageBox.Show(terminating ? "O PocketKey encontrou um erro e vai fechar. Abra-o de novo pelo menu Iniciar."
+            : "O PocketKey encontrou um erro inesperado. Se algo parar de funcionar, feche e abra o app de novo.",
+            AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
     }
 
     private App()
@@ -176,7 +197,8 @@ internal sealed class App : Form
         qr.AccessibleName = "QR code de pareamento";
         qr.SizeChanged += (sender, args) => RenderInvitation();
         Configure(copyInvitation, "Copiar código", CopyInvitation);
-        Configure(cancelInvitation, "Cancelar QR", CancelInvitation);
+        Configure(cancelInvitation, "Cancelar convite", CancelInvitation);
+        if (!contrast) cancelInvitation.Font = new Font("Segoe UI", 11);
         copyInvitation.Enabled = cancelInvitation.Enabled = false;
         Configure(stop, "Pausar", TogglePause);
         Configure(remove, "Celular", () => phoneMenu.Show(remove, new Point(0, remove.Height)));
@@ -187,11 +209,10 @@ internal sealed class App : Form
         approvalCode.TextAlign = ContentAlignment.MiddleCenter;
         approvalCode.BackColor = contrast ? SystemColors.Control : Surface;
         if (!contrast) approvalCode.Paint += (sender, args) => PaintApprovalCode(args.Graphics);
-        pairingPulse.Paint += (sender, args) => PaintPairingPulse(args.Graphics);
-        Configure(approve, "Confirmar código", () => ResolveApproval(true), true);
-        Configure(decline, "Recusar", () => ResolveApproval(false));
+        Configure(approve, "Confirmar código", () => ResolveApproval(true, true), true);
+        Configure(decline, "Recusar", () => ResolveApproval(false, true));
         Controls.AddRange(new Control[] { heading, status, networkLabel, network, start, copyInvitation, cancelInvitation,
-            qrCard, brand, columnLine, approvalHeading, deviceMark, footerLine, approvalText, pairingPulse, approvalCode, approve, decline, stop, remove, updates });
+            qrCard, brand, columnLine, approvalHeading, deviceMark, footerLine, approvalText, approvalCode, approve, decline, stop, remove, updates });
         foreach (Control control in Controls)
             if (!contrast && (control is Button || control == qrCard))
                 control.SizeChanged += RoundCorners;
@@ -199,7 +220,7 @@ internal sealed class App : Form
         ArrangeControls();
         ShowApproval(false);
         var menuInvite = phoneMenu.Items.Add("Gerar QR code", null, (sender, args) => ShowInvitation());
-        var menuCancel = phoneMenu.Items.Add("Cancelar QR", null, (sender, args) => CancelInvitation());
+        var menuCancel = phoneMenu.Items.Add("Cancelar convite", null, (sender, args) => CancelInvitation());
         var menuForget = phoneMenu.Items.Add("Remover celular", null, (sender, args) => RemovePhone());
         phoneMenu.Opening += (sender, args) =>
         {
@@ -216,7 +237,7 @@ internal sealed class App : Form
         menu.Items.Add("Abrir", null, (sender, args) => OpenWindow());
         var trayPause = menu.Items.Add("Pausar", null, (sender, args) => TogglePause());
         var trayRemove = menu.Items.Add("Remover celular", null, (sender, args) => RemovePhone());
-        menu.Items.Add("Importar atualização", null, (sender, args) => ImportUpdate());
+        menu.Items.Add("Importar arquivo de atualização", null, (sender, args) => ImportUpdate());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Sair", null, (sender, args) => { exiting = true; Close(); });
         menu.Opening += (sender, args) =>
@@ -241,10 +262,11 @@ internal sealed class App : Form
         timer.Tick += (sender, args) =>
         {
             UpdateExpiry();
-            if (approval != null && SystemInformation.IsMenuAnimationEnabled)
+            if (approval != null && SystemInformation.IsMenuAnimationEnabled && !SystemInformation.HighContrast)
             {
+                // Os pontos entre o celular e o PC pulsam enquanto o pedido espera: uma única animação, como no Android.
                 pulseStep = (pulseStep + 1) % 3;
-                pairingPulse.Invalidate();
+                deviceMark.Invalidate();
             }
             if (receiver == null || receiver.HasInvitation) return;
             if (approval != null) ResolveApproval(false);
@@ -271,7 +293,7 @@ internal sealed class App : Form
                 if (!trayHintShown)
                 {
                     trayHintShown = true;
-                    tray.ShowBalloonTip(5000, AppName, "O PocketKey continua ativo perto do relógio. Clique duas vezes no ícone para abrir.", ToolTipIcon.Info);
+                    tray.ShowBalloonTip(5000, AppName, "O PocketKey continua ativo perto do relógio. Clique no ícone para abrir (ele pode estar escondido em ^).", ToolTipIcon.Info);
                 }
             }
         };
@@ -330,9 +352,11 @@ internal sealed class App : Form
         bool hover = button.Enabled && button.ClientRectangle.Contains(button.PointToClient(Cursor.Position));
         var fill = hover ? ControlPaint.Light(button.BackColor, 0.13f) : button.BackColor;
         if (hover && Control.MouseButtons == MouseButtons.Left) fill = ControlPaint.Dark(fill, 0.1f);
+        // Desativado precisa parecer desativado: o primário perde o menta e o secundário perde a borda clara.
+        if (!button.Enabled) fill = primary ? Surface : button.BackColor;
         using (var path = new System.Drawing.Drawing2D.GraphicsPath())
         using (var brush = new SolidBrush(fill))
-        using (var pen = new Pen(primary ? fill : hover ? Muted : Border))
+        using (var pen = new Pen(!button.Enabled ? Raised : primary ? fill : hover ? Muted : Border))
         {
             path.AddArc(0, 0, d, d, 180, 90);
             path.AddArc(width-d, 0, d, d, 270, 90);
@@ -363,7 +387,7 @@ internal sealed class App : Form
             }
         }
         TextRenderer.DrawText(args.Graphics, button.Text, button.Font, label,
-            button.Enabled ? button.ForeColor : primary ? Raised : Muted,
+            button.Enabled ? button.ForeColor : Muted,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         var pocket = button as PocketButton;
         if (pocket != null && pocket.KeyboardCues)
@@ -455,7 +479,9 @@ internal sealed class App : Form
                 g.DrawLine(pen, 17, 29, 17, 35);
                 g.DrawLine(pen, 9, 36, 25, 36);
             }
-            for (int i = 0; i < 3; i++) g.FillEllipse(dots, 43 + 14*i, 17, 5, 5);
+            bool pulsing = showingApproval && SystemInformation.IsMenuAnimationEnabled && !SystemInformation.HighContrast;
+            using (var dim = new SolidBrush(Color.FromArgb(86, 130, 124)))
+                for (int i = 0; i < 3; i++) g.FillEllipse(!pulsing || i == pulseStep ? dots : dim, 43 + 14*i, 17, 5, 5);
             g.DrawRectangle(pen, 94, 4, 40, 26);
             if (showingApproval) {
                 g.DrawLine(pen, 114, 30, 114, 37);
@@ -541,7 +567,7 @@ internal sealed class App : Form
             Place(network, 24, 176, column, 34);
             Place(start, 24, 222, column, 44);
             int small = (column - 10) / 2;
-            Place(copyInvitation, 24, 276, column, 42);
+            Place(copyInvitation, 24, 276, small, 42);
             Place(cancelInvitation, 34 + small, 276, column - small - 10, 42);
             if (!wide) { cardY += 22; footerY += 22; }
             if (wide) cardY = 40;
@@ -555,17 +581,16 @@ internal sealed class App : Form
             int decisionWidth = Math.Min(430, full), decisionX = 24 + (full - decisionWidth) / 2;
             // Compact enough that the default 556 px window shows the footer without a scroll bar.
             Place(approvalHeading, 24, 66, full, 60);
-            Place(pairingPulse, decisionX, 128, decisionWidth, 26);
-            Place(approvalCode, decisionX + 12, 160, decisionWidth - 24, 88);
-            Place(approvalText, decisionX, 250, decisionWidth, 42);
-            Place(approve, decisionX, 296, decisionWidth, 46);
-            Place(decline, decisionX, 350, decisionWidth, 46);
+            Place(approvalCode, decisionX + 12, 136, decisionWidth - 24, 88);
+            Place(approvalText, decisionX, 228, decisionWidth, 52);
+            Place(approve, decisionX, 288, decisionWidth, 46);
+            Place(decline, decisionX, 342, decisionWidth, 46);
             if (showingApproval) footerY = Math.Max(420, ClientSize.Height * 96 / DeviceDpi - 62);
             else if (wide) footerY = Math.Max(footerY, cardY + qrSize + 110);
             int headerHeight = 54;
             Place(brand, 24, 0, full, 44);
             foreach (Control item in new Control[] {deviceMark, heading, status, networkLabel, network, start, copyInvitation,
-                     qrCard, columnLine, approvalHeading, pairingPulse, approvalCode, approvalText, approve, decline})
+                     cancelInvitation, qrCard, columnLine, approvalHeading, approvalCode, approvalText, approve, decline})
                 item.Top += Pixel(headerHeight);
             footerY = Math.Max(footerY, (showingApproval ? 420 : cardY + qrSize + 102) + headerHeight);
             Place(footerLine, 0, footerY - 14, width + 18, 1);
@@ -620,22 +645,6 @@ internal sealed class App : Form
         }
     }
 
-    private void PaintPairingPulse(Graphics graphics)
-    {
-        graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        int diameter = Pixel(8);
-        int gap = Pixel(17);
-        bool staticPulse = !SystemInformation.IsMenuAnimationEnabled || SystemInformation.HighContrast;
-        for (int dot = 0; dot < 3; dot++)
-        {
-            Color color = SystemInformation.HighContrast ? SystemColors.WindowText
-                : staticPulse || dot == pulseStep ? Mint : Color.FromArgb(86, 130, 124);
-            using (var brush = new SolidBrush(color))
-                graphics.FillEllipse(brush, pairingPulse.Width / 2 - diameter / 2 + (dot - 1) * gap,
-                    (pairingPulse.Height - diameter) / 2, diameter, diameter);
-        }
-    }
-
     private void UpdateExpiry()
     {
         var running = receiver;
@@ -656,10 +665,14 @@ internal sealed class App : Form
         if (checkingUpdate || approval != null) return;
         checkingUpdate = true;
         Version version = null;
+        string previousStatus = status.Text;
+        status.Text = "Consultando o GitHub…";
         try
         {
             version = await Task.Run(() => WindowsUpdate.Latest());
-            if (IsDisposed || exiting || approval != null) return;
+            if (IsDisposed || exiting) return;
+            if (status.Text == "Consultando o GitHub…") status.Text = previousStatus;
+            if (approval != null) return;
             if (version <= WindowsUpdate.InstalledVersion)
             {
                 MessageBox.Show(this, "Você já usa a versão mais recente.", Text);
@@ -670,7 +683,9 @@ internal sealed class App : Form
         }
         catch (Exception)
         {
-            if (!IsDisposed && !exiting) MessageBox.Show(this, "Não foi possível consultar a versão no GitHub.", Text);
+            if (IsDisposed || exiting) return;
+            if (status.Text == "Consultando o GitHub…") status.Text = previousStatus;
+            MessageBox.Show(this, "Não foi possível consultar a versão no GitHub. Confira a internet ou use Atualizações → Importar arquivo.", Text);
             return;
         }
         finally { checkingUpdate = false; }
@@ -682,9 +697,9 @@ internal sealed class App : Form
         if (checkingUpdate) return;
         if (receiver != null)
         {
-            if (MessageBox.Show(this, "Pausar o teclado remoto para importar uma atualização?", Text,
+            if (MessageBox.Show(this, "Pausar o PocketKey para instalar a atualização?", Text,
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-            Pause("Teclado pausado. Use Retomar se decidir atualizar depois.");
+            Pause("PocketKey pausado. Use Retomar se decidir atualizar depois.");
         }
         using (var picker = new OpenFileDialog { Filter = "Atualização do PocketKey (*.twupdate)|*.twupdate", RestoreDirectory = true,
             Title = "Importar atualização - versão instalada " + WindowsUpdate.InstalledVersion.ToString(3) })
@@ -765,7 +780,8 @@ internal sealed class App : Form
             status.Text = message;
             if (message.StartsWith("Celular conectado", StringComparison.Ordinal)) heading.Text = "Celular conectado";
             if (message.StartsWith("Celular desconectado", StringComparison.Ordinal)) heading.Text = "Aguardando conexão";
-        }), (action, text) => !sessionLocked && Keyboard.Type(action, text), code => RequestApproval(running, code)))
+        }), (action, text) => !sessionLocked && Keyboard.Type(action, text), code => RequestApproval(running, code),
+            () => Post(() => { if (receiver == running) Pause("O PocketKey parou de aceitar conexões. Clique em Retomar."); })))
         { IsBackground = true }.Start();
         try { store.SaveAddress(listeningAddress); }
         catch (Exception error) { System.Diagnostics.Debug.WriteLine(error); }
@@ -777,7 +793,7 @@ internal sealed class App : Form
         ResolveApproval(false);
         invitationCode = receiver.IssueInvitation();
         RenderInvitation();
-        status.Text = "Escaneie o QR no Android ou copie o código.";
+        status.Text = "Escaneie o QR no celular ou copie o código do convite.";
     }
 
     private void RenderInvitation()
@@ -822,10 +838,18 @@ internal sealed class App : Form
                 return;
             }
             approval = pending;
-            approvalText.Text = store.HasPhone ? "Compare com o código no celular. Confirmar substitui o celular autorizado."
+            approvalText.Text = store.HasPhone ? "Compare com o código no celular. Se for outro celular, o anterior perde o acesso."
                 : "Confirme o pareamento comparando o código no celular.";
             approvalCode.Text = code;
-            approvalCode.AccessibleName = "Código de confirmação " + string.Join(" ", code.ToCharArray());
+            string spoken = "Código de confirmação " + string.Join(" ", code.ToCharArray());
+            approvalCode.AccessibleName = spoken;
+            // O foco vai para Recusar; a descrição faz o Narrador ler o código junto com o botão.
+            approve.AccessibleDescription = decline.AccessibleDescription = spoken + ". Compare com o celular.";
+            approvalWindowWasVisible = Visible && WindowState != FormWindowState.Minimized;
+            approvalReturnWindow = GetForegroundWindow();
+            approvalReturnProcess = 0;
+            if (approvalReturnWindow == Handle) approvalReturnWindow = IntPtr.Zero;
+            if (approvalReturnWindow != IntPtr.Zero) GetWindowThreadProcessId(approvalReturnWindow, out approvalReturnProcess);
             ShowApproval(true);
             OpenWindow();
             // Enter must never approve by accident: the safe choice holds the focus.
@@ -833,7 +857,7 @@ internal sealed class App : Form
         });
         if (pending.Task.Wait(TimeSpan.FromSeconds(25))) return pending.Task.Result;
         pending.TrySetResult(false);
-        Post(() => { if (approval == pending) ResolveApproval(false); });
+        Post(() => { if (approval == pending) ResolveApproval(false, true); });
         return false;
     }
 
@@ -843,15 +867,15 @@ internal sealed class App : Form
         approvalHeading.Visible = visible;
         heading.Visible = status.Visible = networkLabel.Visible = network.Visible = start.Visible =
             copyInvitation.Visible = !visible;
-        cancelInvitation.Visible = false;
+        cancelInvitation.Visible = !visible;
         deviceMark.Invalidate();
-        approvalText.Visible = approvalCode.Visible = pairingPulse.Visible = approve.Visible = decline.Visible = visible;
+        approvalText.Visible = approvalCode.Visible = approve.Visible = decline.Visible = visible;
         qrCard.Visible = !visible;
-        copyInvitation.Enabled = !visible && invitationCode != null;
+        copyInvitation.Enabled = cancelInvitation.Enabled = !visible && invitationCode != null;
         ArrangeControls();
     }
 
-    private void ResolveApproval(bool accepted)
+    private void ResolveApproval(bool accepted, bool returnFocus = false)
     {
         var pending = approval;
         approval = null;
@@ -861,12 +885,35 @@ internal sealed class App : Form
         if (!accepted && receiver != null) receiver.CancelInvitation();
         status.Text = accepted ? "Confirmando o pareamento…" : "Solicitação recusada ou expirada. Gere outro QR code.";
         pending.TrySetResult(accepted);
+        if (returnFocus) ReturnFocusAfterApproval();
     }
+
+    /// <summary>
+    /// Ao esconder os botões da confirmação o WinForms passaria o foco para Pausar, e o primeiro Enter do celular
+    /// encerraria a sessão. O foco volta para a janela em que a pessoa estava; se ela fechou, o PocketKey sai da frente.
+    /// </summary>
+    private void ReturnFocusAfterApproval()
+    {
+        ActiveControl = network;
+        IntPtr target = approvalReturnWindow;
+        approvalReturnWindow = IntPtr.Zero;
+        uint process = 0;
+        bool sameWindow = target != IntPtr.Zero && IsWindow(target) &&
+            GetWindowThreadProcessId(target, out process) != 0 && process == approvalReturnProcess;
+        if (!approvalWindowWasVisible) Hide();
+        if (sameWindow) SetForegroundWindow(target);
+        else status.Text += " Clique no campo do PC onde quer escrever.";
+    }
+
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr window);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
 
     private void TogglePause()
     {
         if (receiver == null) StartReceiver();
-        else Pause("Teclado pausado. Clique em Retomar para conectar.");
+        else Pause("PocketKey pausado. Clique em Retomar para conectar.");
     }
 
     private void Pause(string message)
@@ -887,7 +934,7 @@ internal sealed class App : Form
     {
         if (!store.HasPhone || MessageBox.Show(this, "Remover o acesso do celular autorizado?", Text,
             MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-        Pause("Teclado pausado.");
+        Pause("PocketKey pausado.");
         try
         {
             store.Revoke();

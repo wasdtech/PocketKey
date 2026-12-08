@@ -14,11 +14,15 @@ using System.Threading;
 internal sealed class Receiver : IDisposable
 {
     internal const int Port = 39483;
-    private const int PairingTimeoutMs = 5000;
+    // Prazo para o TLS e a autenticação. Curto porque o laço atende uma conexão por vez: um par que abre o
+    // socket e não fala segura a vaga do celular legítimo por esse tempo.
+    private const int PairingTimeoutMs = 3000;
     private const int FrameTimeoutMs = 8000;
     private const int MaximumPayloadBytes = 16384;
     private const byte ShortcutAction = 4;
     private readonly object gate = new object();
+    // SendInput pode levar tempo com payloads grandes; roda fora de gate para não travar a UI, que consulta o convite.
+    private readonly object inputLock = new object();
     private readonly TcpListener listener;
     private readonly X509Certificate2 certificate;
     private readonly PairingStore store;
@@ -26,7 +30,7 @@ internal sealed class Receiver : IDisposable
     private byte[] invitation;
     private long invitationDeadline;
     private TcpClient active;
-    private bool disposed;
+    private volatile bool disposed;
 
     internal Receiver(IPAddress address, PairingStore store, TimeSpan? invitationLifetime = null)
     {
@@ -97,7 +101,8 @@ internal sealed class Receiver : IDisposable
         return addresses.ToArray();
     }
 
-    internal void Run(Action<string> status, Func<byte, string, bool> type, Func<string, bool> approve)
+    /// <param name="failed">Chamado se o laço parar sem Dispose, para a UI não continuar dizendo que espera conexão.</param>
+    internal void Run(Action<string> status, Func<byte, string, bool> type, Func<string, bool> approve, Action failed = null)
     {
         var utf8 = new UTF8Encoding(false, true);
         try
@@ -119,7 +124,7 @@ internal sealed class Receiver : IDisposable
                         using (var stream = new SslStream(client.GetStream()))
                         {
                             var request = BeforeDeadline(client, PairingTimeoutMs, () => ReadAuthentication(stream));
-                            if (!Authorize(request, approve)) { stream.WriteByte(0); continue; }
+                            if (!Authorize(client, request, approve)) { stream.WriteByte(0); continue; }
                             stream.WriteByte(1);
                             paired = true;
                             status("Celular conectado. Abra um campo de texto no PC.");
@@ -130,7 +135,7 @@ internal sealed class Receiver : IDisposable
                                 string content = utf8.GetString(frame.Item2);
                                 if (frame.Item1 == ShortcutAction && !Keyboard.IsShortcut(content)) break;
                                 bool delivered;
-                                lock (gate)
+                                lock (inputLock)
                                 {
                                     if (disposed) return;
                                     delivered = frame.Item1 == 3 || type(frame.Item1, content);
@@ -150,6 +155,11 @@ internal sealed class Receiver : IDisposable
                     {
                         status("Falha ao abrir a sessão segura. Gere outro QR code e tente novamente.");
                     }
+                    catch (Exception error)
+                    {
+                        // Um erro inesperado numa conexão não pode derrubar o processo nem parar o receptor.
+                        Debug.WriteLine(error);
+                    }
                     finally
                     {
                         lock (gate) active = null;
@@ -158,10 +168,12 @@ internal sealed class Receiver : IDisposable
                 }
             }
         }
-        catch (SocketException) { }
-        catch (ObjectDisposedException) { }
-        catch (InvalidOperationException) { }
-        finally { certificate.Dispose(); }
+        catch (Exception error) { Debug.WriteLine(error); }
+        finally
+        {
+            certificate.Dispose();
+            if (!disposed && failed != null) failed();
+        }
     }
 
     private sealed class AuthenticationRequest
@@ -196,7 +208,7 @@ internal sealed class Receiver : IDisposable
         return ReadAll(stream, request.Credential) ? request : null;
     }
 
-    private bool Authorize(AuthenticationRequest request, Func<string, bool> approve)
+    private bool Authorize(TcpClient client, AuthenticationRequest request, Func<string, bool> approve)
     {
         if (request == null) return false;
         try
@@ -215,6 +227,9 @@ internal sealed class Receiver : IDisposable
                 if (disposed || !ValidInvitation(request.Invitation)) return false;
                 invitation = null;
                 if (!accepted) return false;
+                // Enquanto espera a resposta o celular não envia nada. Se o socket ficou legível, ele desistiu
+                // (cancelou, saiu da rede ou fechou o app): gravar agora revogaria o celular já autorizado.
+                if (client.Client.Poll(0, SelectMode.SelectRead)) return false;
                 store.Remember(request.Credential);
                 return true;
             }

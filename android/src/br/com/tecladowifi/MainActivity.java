@@ -57,12 +57,39 @@ public final class MainActivity extends Activity {
     /** What the system Back gesture does on the current screen; null leaves the app. */
     private Runnable onBack;
     private Dialog keysSheet;
+    private int appliedWidth;
+    private float appliedFontScale;
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putBoolean("reviewMode", reviewMode);
+        state.putString("draft", draft.text());
+    }
+
+    @Override public void onConfigurationChanged(android.content.res.Configuration config) {
+        super.onConfigurationChanged(config);
+        // Só largura e escala da fonte mudam o layout montado em código; o resto (tema, teclado físico) não exige nada.
+        if (config.screenWidthDp == appliedWidth && config.fontScale == appliedFontScale) return;
+        appliedWidth = config.screenWidthDp;
+        appliedFontScale = config.fontScale;
+        if (keysSheet != null) { keysSheet.dismiss(); keysSheet = null; }
+        if (paired && connection != null && editor != null) showKeyboard();
+        else if (connection == null && preview == null && status != null) showHome(status.getText().toString());
+    }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setStatusBarColor(PocketStyle.INK);
         getWindow().setNavigationBarColor(PocketStyle.INK);
         trustStore = new TrustedPcStore(this);
+        if (state != null) {
+            // Se o sistema matou o processo em segundo plano, o rascunho do Revisar volta com o app.
+            reviewMode = state.getBoolean("reviewMode", false);
+            String saved = state.getString("draft");
+            if (saved != null) draft.edit(saved);
+        }
+        appliedWidth = getResources().getConfiguration().screenWidthDp;
+        appliedFontScale = getResources().getConfiguration().fontScale;
         try {
             remembered = trustStore.load();
             showHome("");
@@ -182,7 +209,7 @@ public final class MainActivity extends Activity {
                     android.content.res.ColorStateList.valueOf(0x3391f1cd), null,
                     PocketStyle.panel(this, 0xffffffff, 0)));
             details.setOnClickListener(view -> showSavedPc());
-            details.setContentDescription("Meu PC, pronto para conectar. Abrir detalhes do PC salvo");
+            details.setContentDescription("Meu PC, pareado em " + remembered.address + ". Abrir detalhes do PC salvo");
             TextView device = new TextView(this);
             device.setText("Meu PC");
             android.graphics.drawable.Drawable monitor = new PocketStyle.Monitor();
@@ -198,7 +225,8 @@ public final class MainActivity extends Activity {
             device.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             details.addView(device);
             TextView ready = new TextView(this);
-            ready.setText("Pronto para conectar");
+            // Sem consultar a rede não dá para afirmar que o PC está disponível; o endereço diz o que foi salvo.
+            ready.setText("Pareado · " + remembered.address);
             ready.setTextColor(PocketStyle.MUTED);
             ready.setTextSize(15);
             ready.setPaddingRelative(dp(50), 0, 0, 0);
@@ -220,7 +248,7 @@ public final class MainActivity extends Activity {
         }, remembered == null), "scan", false);
         // As the main action (no PC saved yet) it is centered like other primary buttons; otherwise it reads as a list item.
         layout.addView(remembered == null ? PocketStyle.centerIcon(scanButton) : PocketStyle.alignStart(scanButton));
-        layout.addView(PocketStyle.alignStart(PocketStyle.icon(quietButton("Colar código de pareamento", this::showPairingCode), "link", false)));
+        layout.addView(PocketStyle.alignStart(PocketStyle.icon(quietButton("Colar código do convite", this::showPairingCode), "link", false)));
         addFlexibleSpace();
         View divider = new View(this);
         divider.setBackgroundColor(PocketStyle.RAISED);
@@ -245,7 +273,7 @@ public final class MainActivity extends Activity {
         String[] lines = {
                 "Abra o PocketKey no PC, na mesma rede Wi-Fi deste celular.",
                 "No PC, clique em Gerar QR code.",
-                "Escaneie o QR e confirme o mesmo código nos dois aparelhos."
+                "Escaneie o QR, confira se os 4 dígitos são iguais e confirme no PC."
         };
         for (int i = 0; i < lines.length; i++) {
             LinearLayout row = new LinearLayout(this);
@@ -300,7 +328,14 @@ public final class MainActivity extends Activity {
         super.onRequestPermissionsResult(request, permissions, grants);
         if (request != 1) return;
         if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) scan();
-        else status.setText("Para parear sem a câmera, use Colar código de pareamento.");
+        else if (!shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
+            // "Não perguntar de novo": o pedido não aparece mais, então o caminho é pelas configurações.
+            status.setText("A câmera está bloqueada para o PocketKey. Libere em Configurações ou use Colar código do convite.");
+            layout.addView(PocketStyle.alignStart(quietButton("Abrir configurações do app", () -> startActivity(
+                    new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            android.net.Uri.fromParts("package", getPackageName(), null))))), 2);
+        }
+        else status.setText("Para parear sem a câmera, use Colar código do convite.");
     }
 
     private void scan() {
@@ -325,7 +360,7 @@ public final class MainActivity extends Activity {
         frame.addView(scanner, new android.widget.FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
         frame.addView(new PocketStyle.ScanFrame(this), new android.widget.FrameLayout.LayoutParams(-1, -1));
         layout.addView(frame, new LinearLayout.LayoutParams(-1, 0, 1));
-        layout.addView(PocketStyle.centerIcon(PocketStyle.icon(button("Colar código de pareamento", this::showPairingCode), "link", false)));
+        layout.addView(PocketStyle.centerIcon(PocketStyle.icon(button("Colar código do convite", this::showPairingCode), "link", false)));
         layout.addView(quietButton("Cancelar", () -> showHome("")));
     }
 
@@ -361,7 +396,7 @@ public final class MainActivity extends Activity {
             fitPreview(size);
             requestQrFrame(camera, size.width, size.height);
         } catch (Exception error) {
-            showProblem("A câmera está indisponível. Você pode colar o código de pareamento do Windows.");
+            showProblem("A câmera está indisponível. Você pode colar o código do convite gerado no PC.");
         }
     }
 
@@ -375,7 +410,7 @@ public final class MainActivity extends Activity {
                     if (camera != current) return;
                     if (code == null || !startPairingFromCode(code)) {
                         try { requestQrFrame(current, width, height); }
-                        catch (RuntimeException error) { showProblem("A câmera parou. Tente colar o código de pareamento."); }
+                        catch (RuntimeException error) { showProblem("A câmera parou. Tente colar o código do convite."); }
                     }
                 });
             });
@@ -385,7 +420,7 @@ public final class MainActivity extends Activity {
     private void showPairingCode() {
         stopCamera();
         preview = null;
-        screen("No PC, gere o QR e clique em Copiar código. Envie o código para este celular e cole abaixo.", true);
+        screen("No PC, gere o QR e clique em Copiar código. Envie o código do convite para este celular e cole abaixo.", true);
         onBack = () -> showHome("");
         EditText code = new EditText(this);
         code.setId(View.generateViewId());
@@ -404,7 +439,7 @@ public final class MainActivity extends Activity {
         field.setOrientation(LinearLayout.VERTICAL);
         field.setBackground(PocketStyle.panel(this, PocketStyle.SURFACE, PocketStyle.BORDER));
         TextView label = new TextView(this);
-        label.setText("Código de pareamento");
+        label.setText("Código do convite");
         label.setTextColor(PocketStyle.MUTED);
         label.setTextSize(14);
         label.setPadding(dp(12), dp(10), dp(12), 0);
@@ -437,14 +472,33 @@ public final class MainActivity extends Activity {
     }
 
     private boolean startPairingFromCode(String code) {
-        try {
-            Connection.Invitation invitation = new Connection.Invitation(code);
-            connect(invitation, invitation.modern ? TrustedPc.create(invitation) : null);
-            return true;
-        } catch (IllegalArgumentException error) {
+        Connection.Invitation invitation;
+        try { invitation = new Connection.Invitation(code); }
+        catch (IllegalArgumentException error) {
             status.setText("Use o código completo mostrado pelo PocketKey no PC.");
             return false;
         }
+        if (!Connection.isLocalNetwork(invitation.address)) {
+            status.setText("Este QR aponta para um endereço fora da rede local. Gere o QR no PocketKey do seu PC.");
+            return false;
+        }
+        TrustedPc saved = remembered;
+        // Mesmo PC (mesmo certificado) com outro endereço só atualiza o endereço. Outro PC substituiria o salvo
+        // sem aviso; um código plantado na área de transferência poderia desviar a digitação, então pergunta antes.
+        if (saved != null && !java.security.MessageDigest.isEqual(saved.fingerprint, invitation.fingerprint)) {
+            stopCamera();
+            preview = null;
+            new AlertDialog.Builder(this).setTitle("Trocar o PC salvo?")
+                    .setMessage("Este QR é de outro PC (" + invitation.address + "). O PC atual (" + saved.address
+                            + ") será esquecido neste celular.")
+                    .setNegativeButton("Cancelar", (dialog, index) -> showHome(""))
+                    .setOnCancelListener(dialog -> showHome(""))
+                    .setPositiveButton("Trocar PC", (dialog, index) -> connect(invitation, TrustedPc.create(invitation)))
+                    .show();
+            return true;
+        }
+        connect(invitation, TrustedPc.create(invitation));
+        return true;
     }
 
     private void stopCamera() {
@@ -486,7 +540,7 @@ public final class MainActivity extends Activity {
     private void connect(Connection.Invitation invitation, TrustedPc pc) {
         stopCamera();
         preview = null;
-        if (invitation != null && invitation.modern) showWaitingForApproval(pc.confirmationCode());
+        if (invitation != null) showWaitingForApproval(pc.confirmationCode());
         else screen("Conectando ao PC…", true);
         Connection pending = new Connection();
         connection = pending;
@@ -496,24 +550,28 @@ public final class MainActivity extends Activity {
             try {
                 if (invitation == null) pending.reconnect(pc);
                 else pending.pair(invitation, pc);
-                boolean saved = invitation != null && invitation.modern && connection == pending;
+                boolean saved = invitation != null && connection == pending;
+                TrustedPc previous = remembered;
                 if (saved) trustStore.save(pc);
+                boolean moved = saved && previous != null && !previous.address.equals(pc.address)
+                        && java.security.MessageDigest.isEqual(previous.fingerprint, pc.fingerprint);
                 runOnUiThread(() -> {
                     if (saved) remembered = pc;
                     if (connection == pending) {
                         paired = true;
                         showKeyboard();
+                        if (moved) status.setText("Conectado. Endereço do PC atualizado (" + pc.address + ").");
                     }
                 });
             } catch (IllegalArgumentException | Connection.PairingRejected error) {
                 failed(pending, invitation == null
                         ? "O Windows não autorizou este celular. Gere um QR code para parear de novo."
-                        : "O convite foi recusado, usado ou expirou. Gere um novo código no Windows.");
+                        : "O convite foi recusado, usado ou expirou. Gere um novo QR code no PC.");
             } catch (SSLHandshakeException error) {
                 failed(pending, "Não foi possível confirmar a identidade do PC. Gere um novo QR code.");
             } catch (Exception error) {
                 failed(pending, invitation == null
-                        ? "PC indisponível. Confira se o receptor está ativo. Se o endereço mudou, use um QR code."
+                        ? "Não encontrei o PC em " + pc.address + ". Confira se o PocketKey está aberto e não pausado no PC e se os dois estão na mesma rede. Se o PC mudou de rede, escaneie um novo QR code."
                         : "Não foi possível concluir o pareamento. Confira a rede e tente com um QR code novo.");
             }
         });
@@ -584,6 +642,10 @@ public final class MainActivity extends Activity {
         editor.setHint(reviewMode ? "Escreva, cole ou dite um texto" : "Toque aqui e digite");
         editor.setInputType(android.text.InputType.TYPE_CLASS_TEXT |
                 android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        // O que se digita para o PC (muitas vezes uma senha) não deve alimentar o dicionário do teclado do celular,
+        // e o preenchimento automático não pode inserir texto que iria direto para o PC. Sugestões continuam.
+        editor.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        if (android.os.Build.VERSION.SDK_INT >= 26) editor.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         editor.setGravity(Gravity.TOP | Gravity.START);
         LinearLayout field = new LinearLayout(this);
         field.setOrientation(LinearLayout.VERTICAL);
@@ -677,7 +739,7 @@ public final class MainActivity extends Activity {
         ReviewDraft.Submission submission = draft.prepare();
         if (submission == null) {
             status.setText(draft.text().isEmpty() ? "Escreva um texto antes de enviar."
-                    : "Envie até 4 KiB de texto por vez. Remova caracteres de controle do rascunho.");
+                    : "O texto é longo demais para um envio (cerca de 4.000 caracteres) ou tem caracteres que o PC não aceita. Envie em partes.");
             return;
         }
         sendButton.setEnabled(false);
@@ -812,7 +874,7 @@ public final class MainActivity extends Activity {
         Connection target = connection;
         if (!paired || target == null || !target.supportsShortcuts()) return;
         if (!target.tryQueueEdit()) {
-            failed(target, "Fila de teclas cheia. Confira o PC antes de reconectar.");
+            failed(target, "Muitas teclas enviadas de uma vez. Confira o PC antes de reconectar.");
             return;
         }
         resetLiveContext();
@@ -850,7 +912,7 @@ public final class MainActivity extends Activity {
             if (current.send(action, text)) return true;
             failed(current, "O Windows recusou a digitação. Abra um campo comum e reconecte.");
         } catch (Exception error) {
-            failed(current, action == 3 ? "Conexão com o PC encerrada. Reconecte se o receptor estiver ativo."
+            failed(current, action == 3 ? "Conexão com o PC encerrada. Reconecte quando o PocketKey estiver ativo no PC."
                     : "Conexão encerrada. Confira se o texto chegou ao PC antes de reconectar.");
         }
         return false;
@@ -907,6 +969,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         idle.removeCallbacks(backgroundTimeout);
+        if (keysSheet != null) { keysSheet.dismiss(); keysSheet = null; }
         closeConnection();
         network.shutdownNow();
         qrWorker.shutdownNow();

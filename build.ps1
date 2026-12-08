@@ -21,7 +21,11 @@ $components = @()
 
 function Invoke-BuildTool {
     param([string] $Tool, [Parameter(ValueFromRemainingArguments)] [string[]] $Arguments)
-    & $Tool @Arguments
+    # Avisos em stderr (javac, apksigner) não podem encerrar o build quando a saída é redirecionada no
+    # PowerShell 5.1; o resultado é julgado só pelo código de saída.
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { & $Tool @Arguments 2>&1 | ForEach-Object { "$_" } } finally { $ErrorActionPreference = $previous }
     if ($LASTEXITCODE -ne 0) { throw "$Tool retornou $LASTEXITCODE" }
 }
 
@@ -80,7 +84,7 @@ if ($Target -ne 'Windows') {
     Copy-Item -LiteralPath $updateCertificate -Destination $assets
     $sources = @(Get-ChildItem -LiteralPath (Join-Path $project 'android/src') -Recurse -Filter '*.java' |
         ForEach-Object { $_.FullName })
-    Invoke-BuildTool 'javac' '--release' '8' '-encoding' 'UTF-8' '-classpath' "$platform;$zxing" '-d' $classes @sources
+    Invoke-BuildTool 'javac' '--release' '8' '-Xlint:-options' '-encoding' 'UTF-8' '-classpath' "$platform;$zxing" '-d' $classes @sources
     $jar = Join-Path $staging 'classes.jar'
     Invoke-BuildTool 'jar' 'cf' $jar '-C' $classes '.'
     Invoke-BuildTool (Join-Path $tools 'd8.bat') '--release' '--min-api' '23' '--lib' $platform '--output' $dex $jar $zxing
@@ -95,10 +99,11 @@ if ($Target -ne 'Windows') {
     if ($SigningMode -eq 'Release') {
         $key = $env:TECLADOWIFI_RELEASE_KEYSTORE
         $passwordFile = $env:TECLADOWIFI_RELEASE_PASSWORD_FILE
-        if (!$key) { $key = Join-Path $work 'prototype.p12' }
-        if (!$passwordFile) { $passwordFile = Join-Path $work 'prototype-password.txt' }
+        # A chave fica em .signing, junto da chave de atualização, e nunca em .build, que é cache descartável.
+        if (!$key) { $key = Join-Path $project '.signing/apk-release.p12' }
+        if (!$passwordFile) { $passwordFile = Join-Path $project '.signing/apk-release-password.txt' }
         if (!(Test-Path -LiteralPath $key -PathType Leaf) -or !(Test-Path -LiteralPath $passwordFile -PathType Leaf)) {
-            throw 'Use a chave de assinatura original para atualizar o APK publicado. Configure TECLADOWIFI_RELEASE_KEYSTORE e TECLADOWIFI_RELEASE_PASSWORD_FILE.'
+            throw 'A chave original do APK não está em .signing\apk-release.p12. Restaure-a do backup ou configure TECLADOWIFI_RELEASE_KEYSTORE e TECLADOWIFI_RELEASE_PASSWORD_FILE.'
         }
         $apk = Join-Path $staging 'PocketKey-Android.apk'
     } else {
