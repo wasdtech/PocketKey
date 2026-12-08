@@ -47,6 +47,16 @@ public final class MainActivity extends Activity {
     private TrustedPc remembered;
     private boolean reviewMode;
     private boolean resettingLive;
+    private static final long BACKGROUND_GRACE_MS = 30_000;
+    private final android.os.Handler idle = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable backgroundTimeout = () -> {
+        if (connection == null) return;
+        closeConnection();
+        showHome("Desconectado após 30 segundos fora do app. Toque em Conectar para voltar.");
+    };
+    /** What the system Back gesture does on the current screen; null leaves the app. */
+    private Runnable onBack;
+    private Dialog keysSheet;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -55,9 +65,9 @@ public final class MainActivity extends Activity {
         trustStore = new TrustedPcStore(this);
         try {
             remembered = trustStore.load();
-            showHome(remembered == null ? "Abra o PocketKey no PC e conecte os dois à mesma rede." : "");
+            showHome("");
         } catch (Exception error) {
-            showHome("O pareamento salvo está indisponível. Escaneie um novo QR code.");
+            showProblem("O pareamento salvo está indisponível. Escaneie um novo QR code.");
         }
         network.scheduleWithFixedDelay(() -> {
             Connection current = connection;
@@ -70,26 +80,40 @@ public final class MainActivity extends Activity {
     }
 
     private void screen(String detail, boolean scrollable) {
+        onBack = null;
         layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(dp(24), dp(18), dp(24), dp(16));
+        // On tablets and foldables the controls keep a phone-like reading width instead of stretching.
+        int gutter = dp(24) + Math.max(0, dp(getResources().getConfiguration().screenWidthDp - 560) / 2);
+        layout.setPadding(gutter, dp(18), gutter, dp(16));
         layout.setBackgroundColor(PocketStyle.INK);
         layout.setFocusableInTouchMode(true);
         layout.setOnApplyWindowInsetsListener((view, insets) -> {
-            view.setPadding(dp(24) + insets.getSystemWindowInsetLeft(),
+            view.setPadding(gutter + insets.getSystemWindowInsetLeft(),
                     dp(18) + insets.getSystemWindowInsetTop(),
-                    dp(24) + insets.getSystemWindowInsetRight(),
+                    gutter + insets.getSystemWindowInsetRight(),
                     Math.max(dp(16), insets.getSystemWindowInsetBottom()));
             return insets.consumeSystemWindowInsets();
         });
         layout.addView(PocketStyle.title(this, PocketStyle.NAME, true));
         status = new TextView(this);
-        status.setText(detail);
         status.setTextColor(PocketStyle.MUTED);
         status.setTextSize(16);
-        status.setPadding(0, dp(8), 0, dp(12));
+        status.setPadding(0, dp(8), 0, dp(4));
         status.setAccessibilityLiveRegion(TextView.ACCESSIBILITY_LIVE_REGION_POLITE);
+        // An empty status line would leave a gap under the title; it reappears as soon as there is news.
+        status.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) { }
+            @Override public void afterTextChanged(Editable text) {
+                status.setVisibility(text.length() == 0 ? View.GONE : View.VISIBLE);
+            }
+        });
+        status.setText(detail);
+        status.setVisibility(detail.isEmpty() ? View.GONE : View.VISIBLE);
         layout.addView(status);
+        View breathing = new View(this);
+        layout.addView(breathing, new LinearLayout.LayoutParams(-1, dp(12)));
         if (scrollable) {
             ScrollView scroll = new ScrollView(this);
             scroll.setBackgroundColor(PocketStyle.INK);
@@ -134,6 +158,8 @@ public final class MainActivity extends Activity {
     }
 
     private void showHome(String message) {
+        // A dropped connection must not leave the key sheet floating over the home screen.
+        if (keysSheet != null) { keysSheet.dismiss(); keysSheet = null; }
         stopCamera();
         draft.cancelSend();
         preview = null;
@@ -145,38 +171,117 @@ public final class MainActivity extends Activity {
         if (remembered != null) {
             LinearLayout saved = new LinearLayout(this);
             saved.setOrientation(LinearLayout.VERTICAL);
-            saved.setPadding(dp(16), dp(16), dp(16), dp(16));
+            saved.setPadding(dp(12), dp(12), dp(12), dp(12));
             saved.setBackground(PocketStyle.panel(this, PocketStyle.SURFACE, PocketStyle.BORDER));
+            // The PC header opens its details (address, forget), replacing the separate footer button.
+            LinearLayout details = new LinearLayout(this);
+            details.setOrientation(LinearLayout.VERTICAL);
+            details.setPadding(dp(4), dp(4), dp(4), dp(12));
+            details.setMinimumHeight(dp(48));
+            details.setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(0x3391f1cd), null,
+                    PocketStyle.panel(this, 0xffffffff, 0)));
+            details.setOnClickListener(view -> showSavedPc());
+            details.setContentDescription("Meu PC, pronto para conectar. Abrir detalhes do PC salvo");
             TextView device = new TextView(this);
             device.setText("Meu PC");
             android.graphics.drawable.Drawable monitor = new PocketStyle.Monitor();
             monitor.setBounds(0, 0, dp(38), dp(32));
-            device.setCompoundDrawablesRelative(monitor, null, null, null);
+            android.graphics.drawable.Drawable more = getDrawable(getResources().getIdentifier("key_chevron", "drawable", getPackageName())).mutate();
+            more.setTint(PocketStyle.MUTED);
+            more.setBounds(0, 0, dp(20), dp(20));
+            device.setCompoundDrawablesRelative(monitor, null, more, null);
             device.setCompoundDrawablePadding(dp(12));
             device.setTextSize(20);
             device.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             device.setTextColor(PocketStyle.TEXT);
-            saved.addView(device);
+            device.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            details.addView(device);
             TextView ready = new TextView(this);
             ready.setText("Pronto para conectar");
             ready.setTextColor(PocketStyle.MUTED);
-            ready.setPadding(dp(50), 0, 0, dp(16));
-            saved.addView(ready);
-            saved.addView(button("Conectar ao meu PC", () -> connect(null, remembered), true));
-            layout.addView(saved);
+            ready.setTextSize(15);
+            ready.setPaddingRelative(dp(50), 0, 0, 0);
+            ready.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            details.addView(ready);
+            saved.addView(details);
+            Button connectButton = button("Conectar ao meu PC", () -> connect(null, remembered), true);
+            connectButton.setTextSize(17);
+            saved.addView(connectButton);
+            LinearLayout.LayoutParams cardSpace = new LinearLayout.LayoutParams(-1, -2);
+            cardSpace.topMargin = dp(12);
+            cardSpace.bottomMargin = dp(12);
+            layout.addView(saved, cardSpace);
         }
-        layout.addView(PocketStyle.icon(button("Escanear QR code", () -> {
+        else layout.addView(firstRunSteps());
+        Button scanButton = PocketStyle.icon(button("Escanear QR code", () -> {
             if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) scan();
             else requestPermissions(new String[]{ Manifest.permission.CAMERA }, 1);
-        }, remembered == null), "scan", false));
-        layout.addView(PocketStyle.icon(quietButton("Colar código de pareamento", this::showPairingCode), "link", false));
+        }, remembered == null), "scan", false);
+        // As the main action (no PC saved yet) it is centered like other primary buttons; otherwise it reads as a list item.
+        layout.addView(remembered == null ? PocketStyle.centerIcon(scanButton) : PocketStyle.alignStart(scanButton));
+        layout.addView(PocketStyle.alignStart(PocketStyle.icon(quietButton("Colar código de pareamento", this::showPairingCode), "link", false)));
         addFlexibleSpace();
         View divider = new View(this);
-        divider.setBackgroundColor(PocketStyle.BORDER);
+        divider.setBackgroundColor(PocketStyle.RAISED);
         layout.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
-        Button updates = PocketStyle.icon(quietButton("Atualizações", () -> startActivity(new Intent(this, UpdateActivity.class))), "settings", false);
-        if (remembered != null) addActions(updates, quietButton("Meu PC", this::showSavedPc));
-        else layout.addView(updates);
+        layout.addView(PocketStyle.alignStart(PocketStyle.icon(quietButton("Atualizações",
+                () -> startActivity(new Intent(this, UpdateActivity.class))), "settings", false)));
+    }
+
+    /** First use: the three steps of pairing, so an empty screen does not leave the user guessing. */
+    private View firstRunSteps() {
+        LinearLayout steps = new LinearLayout(this);
+        steps.setOrientation(LinearLayout.VERTICAL);
+        steps.setPadding(dp(16), dp(14), dp(16), dp(14));
+        steps.setBackground(PocketStyle.panel(this, PocketStyle.SURFACE, PocketStyle.BORDER));
+        TextView heading = new TextView(this);
+        heading.setText("Como conectar");
+        heading.setTextSize(17);
+        heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        heading.setTextColor(PocketStyle.TEXT);
+        if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
+        steps.addView(heading);
+        String[] lines = {
+                "Abra o PocketKey no PC, na mesma rede Wi-Fi deste celular.",
+                "No PC, clique em Gerar QR code.",
+                "Escaneie o QR e confirme o mesmo código nos dois aparelhos."
+        };
+        for (int i = 0; i < lines.length; i++) {
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp(10), 0, 0);
+            TextView number = new TextView(this);
+            number.setText(String.valueOf(i + 1));
+            number.setTextColor(PocketStyle.INK);
+            number.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            number.setGravity(Gravity.CENTER);
+            android.graphics.drawable.GradientDrawable badge = new android.graphics.drawable.GradientDrawable();
+            badge.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            badge.setColor(PocketStyle.MINT);
+            number.setBackground(badge);
+            number.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            row.addView(number, new LinearLayout.LayoutParams(dp(26), dp(26)));
+            TextView text = new TextView(this);
+            text.setText(lines[i]);
+            text.setTextSize(15);
+            text.setTextColor(PocketStyle.MUTED);
+            text.setContentDescription("Passo " + (i + 1) + ": " + lines[i]);
+            LinearLayout.LayoutParams textSpace = new LinearLayout.LayoutParams(0, -2, 1);
+            textSpace.setMarginStart(dp(12));
+            row.addView(text, textSpace);
+            steps.addView(row);
+        }
+        LinearLayout.LayoutParams space = new LinearLayout.LayoutParams(-1, -2);
+        space.topMargin = dp(12);
+        space.bottomMargin = dp(8);
+        steps.setLayoutParams(space);
+        return steps;
+    }
+
+    private void showProblem(String message) {
+        showHome(message);
+        status.setTextColor(PocketStyle.ALERT);
     }
 
     private void addFlexibleSpace() {
@@ -200,6 +305,7 @@ public final class MainActivity extends Activity {
 
     private void scan() {
         screen("Mantenha o QR inteiro visível. Se necessário, aumente o brilho da tela do PC.");
+        onBack = () -> showHome("");
         final SurfaceView scanner = new SurfaceView(this);
         scanner.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         preview = scanner;
@@ -212,9 +318,27 @@ public final class MainActivity extends Activity {
                 if (preview == scanner) stopCamera();
             }
         });
-        layout.addView(scanner, new LinearLayout.LayoutParams(-1, 0, 1));
-        layout.addView(button("Colar código de pareamento", this::showPairingCode));
-        layout.addView(button("Cancelar", () -> showHome("Escaneie o QR code para conectar.")));
+        // The preview keeps the camera's proportions (no stretching) and a viewfinder shows where to aim.
+        android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
+        frame.setBackground(PocketStyle.panel(this, 0xff000000, PocketStyle.BORDER));
+        frame.setClipToOutline(true);
+        frame.addView(scanner, new android.widget.FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        frame.addView(new PocketStyle.ScanFrame(this), new android.widget.FrameLayout.LayoutParams(-1, -1));
+        layout.addView(frame, new LinearLayout.LayoutParams(-1, 0, 1));
+        layout.addView(PocketStyle.centerIcon(PocketStyle.icon(button("Colar código de pareamento", this::showPairingCode), "link", false)));
+        layout.addView(quietButton("Cancelar", () -> showHome("")));
+    }
+
+    /** Sizes the preview to the rotated camera frame inside its box, letterboxed instead of distorted. */
+    private void fitPreview(Camera.Size size) {
+        SurfaceView surface = preview;
+        if (surface == null || !(surface.getParent() instanceof View)) return;
+        View box = (View) surface.getParent();
+        if (box.getWidth() == 0 || box.getHeight() == 0) return;
+        float width = size.height, height = size.width;
+        float scale = Math.min(box.getWidth() / width, box.getHeight() / height);
+        surface.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
+                Math.round(width * scale), Math.round(height * scale), Gravity.CENTER));
     }
 
     private void startCamera(SurfaceHolder holder) {
@@ -234,9 +358,10 @@ public final class MainActivity extends Activity {
             camera.setPreviewDisplay(holder);
             camera.startPreview();
             Camera.Size size = camera.getParameters().getPreviewSize();
+            fitPreview(size);
             requestQrFrame(camera, size.width, size.height);
         } catch (Exception error) {
-            showHome("A câmera está indisponível. Você pode colar o código de pareamento do Windows.");
+            showProblem("A câmera está indisponível. Você pode colar o código de pareamento do Windows.");
         }
     }
 
@@ -250,7 +375,7 @@ public final class MainActivity extends Activity {
                     if (camera != current) return;
                     if (code == null || !startPairingFromCode(code)) {
                         try { requestQrFrame(current, width, height); }
-                        catch (RuntimeException error) { showHome("A câmera parou. Tente colar o código de pareamento."); }
+                        catch (RuntimeException error) { showProblem("A câmera parou. Tente colar o código de pareamento."); }
                     }
                 });
             });
@@ -260,20 +385,55 @@ public final class MainActivity extends Activity {
     private void showPairingCode() {
         stopCamera();
         preview = null;
-        screen("No PC, gere o QR e toque em Copiar código. Transfira o código completo para este celular.", true);
+        screen("No PC, gere o QR e clique em Copiar código. Envie o código para este celular e cole abaixo.", true);
+        onBack = () -> showHome("");
         EditText code = new EditText(this);
-        code.setHint("Código de pareamento");
-        code.setTextColor(Color.WHITE);
-        code.setHintTextColor(0xffadbfbf);
+        code.setId(View.generateViewId());
+        code.setHint("twifi2|…");
+        code.setTextColor(PocketStyle.TEXT);
+        code.setHintTextColor(PocketStyle.MUTED);
+        code.setTextSize(15);
         code.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         code.setFilters(new InputFilter[]{new InputFilter.LengthFilter(180)});
+        code.setBackgroundColor(Color.TRANSPARENT);
+        code.setPadding(dp(12), dp(6), dp(12), dp(12));
+        code.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
         if (android.os.Build.VERSION.SDK_INT >= 26) code.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        layout.addView(code);
-        layout.addView(button("Conectar com este código", () -> {
+        // Same labelled field style as the editor, instead of a bare underline.
+        LinearLayout field = new LinearLayout(this);
+        field.setOrientation(LinearLayout.VERTICAL);
+        field.setBackground(PocketStyle.panel(this, PocketStyle.SURFACE, PocketStyle.BORDER));
+        TextView label = new TextView(this);
+        label.setText("Código de pareamento");
+        label.setTextColor(PocketStyle.MUTED);
+        label.setTextSize(14);
+        label.setPadding(dp(12), dp(10), dp(12), 0);
+        label.setLabelFor(code.getId());
+        field.addView(label);
+        field.addView(code);
+        layout.addView(field);
+        Runnable submit = () -> {
             getSystemService(InputMethodManager.class).hideSoftInputFromWindow(code.getWindowToken(), 0);
             if (startPairingFromCode(code.getText().toString().trim())) code.setText("");
-        }));
-        layout.addView(button("Cancelar", () -> showHome("Escaneie o QR code ou cole o código para conectar.")));
+            else status.setTextColor(PocketStyle.ALERT);
+        };
+        code.setOnEditorActionListener((view, action, event) -> { submit.run(); return true; });
+        // A real paste action: the screen is named "Colar código", so one tap should paste it.
+        Button paste = PocketStyle.centerIcon(PocketStyle.icon(button("Colar da área de transferência", () -> {
+            android.content.ClipboardManager clipboard = getSystemService(android.content.ClipboardManager.class);
+            android.content.ClipData clip = clipboard == null ? null : clipboard.getPrimaryClip();
+            CharSequence copied = clip != null && clip.getItemCount() > 0 ? clip.getItemAt(0).coerceToText(this) : null;
+            if (copied == null || copied.length() == 0) {
+                status.setText("A área de transferência está vazia. Copie o código no PC e tente de novo.");
+                status.setTextColor(PocketStyle.ALERT);
+                return;
+            }
+            code.setText(copied.toString().trim());
+            code.setSelection(code.length());
+        }), "paste", false));
+        layout.addView(paste);
+        layout.addView(button("Conectar com este código", submit, true));
+        layout.addView(quietButton("Cancelar", () -> showHome("")));
     }
 
     private boolean startPairingFromCode(String code) {
@@ -304,7 +464,7 @@ public final class MainActivity extends Activity {
                     showHome("PC esquecido neste celular. Para revogar o acesso, remova o celular no Windows.");
                 });
             } catch (Exception error) {
-                runOnUiThread(() -> showHome("Não foi possível apagar o pareamento. Tente novamente."));
+                runOnUiThread(() -> showProblem("Não foi possível apagar o pareamento. Tente novamente."));
             }
         });
     }
@@ -330,7 +490,8 @@ public final class MainActivity extends Activity {
         else screen("Conectando ao PC…", true);
         Connection pending = new Connection();
         connection = pending;
-        layout.addView(button("Cancelar", this::disconnect));
+        onBack = this::disconnect;
+        layout.addView(PocketStyle.centerIcon(PocketStyle.icon(button("Cancelar", this::disconnect), "close", false)));
         network.execute(() -> {
             try {
                 if (invitation == null) pending.reconnect(pc);
@@ -369,13 +530,16 @@ public final class MainActivity extends Activity {
         status.setTextSize(30);
         status.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         status.setGravity(Gravity.CENTER);
-        status.setPadding(0, dp(24), 0, 0);
-        layout.addView(new PairingPulse(this), new LinearLayout.LayoutParams(-1, dp(48)));
+        status.setPadding(0, dp(24), 0, dp(24));
 
         TextView code = new TextView(this);
         code.setText(confirmationCode);
         code.setTextSize(58);
-        code.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        // Tabular digits keep the four positions aligned for comparison, without the narrow monospace look.
+        code.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        code.setFontFeatureSettings("tnum");
+        code.setLetterSpacing(0.14f);
+        code.setIncludeFontPadding(false);
         code.setTextColor(PocketStyle.TEXT);
         code.setGravity(Gravity.CENTER);
         code.setMinHeight(dp(95));
@@ -398,6 +562,8 @@ public final class MainActivity extends Activity {
         android.graphics.drawable.GradientDrawable dot = PocketStyle.panel(this, PocketStyle.MINT, 0);
         dot.setBounds(0, 0, dp(12), dp(12));
         status.setCompoundDrawablesRelative(dot, null, null, null);
+        // Back leaves the app without hanging up: the session survives a short trip elsewhere.
+        onBack = () -> moveTaskToBack(true);
         status.setCompoundDrawablePadding(dp(10));
         LinearLayout modes = new LinearLayout(this);
         modes.setBackground(PocketStyle.panel(this, PocketStyle.SURFACE, PocketStyle.BORDER));
@@ -439,7 +605,8 @@ public final class MainActivity extends Activity {
         layout.addView(field, fieldSpace);
         if (reviewMode) configureReview();
         else configureLiveEditing();
-        if (connection != null && connection.supportsShortcuts()) layout.addView(PocketStyle.icon(button("Teclas do PC", this::showRemoteKeys), "keyboard", false));
+        if (connection != null && connection.supportsShortcuts())
+            layout.addView(PocketStyle.centerIcon(PocketStyle.icon(button("Teclas do PC", this::showRemoteKeys), "keyboard", false)));
         layout.addView(quietButton("Desconectar", this::disconnect));
     }
 
@@ -538,6 +705,7 @@ public final class MainActivity extends Activity {
 
     private void showRemoteKeys() {
         Dialog sheet = new Dialog(this);
+        keysSheet = sheet;
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(20), dp(18), dp(20), dp(20));
@@ -550,8 +718,11 @@ public final class MainActivity extends Activity {
         panel.addView(grip, gripSpace);
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(PocketStyle.title(this, "Teclas do PC", true), new LinearLayout.LayoutParams(0, -2, 1));
-        Button close = PocketStyle.icon(quietButton("", sheet::dismiss), "close", false);
+        header.addView(PocketStyle.title(this, "Teclas do PC", true, 20), new LinearLayout.LayoutParams(0, -2, 1));
+        Button close = PocketStyle.icon(button("", sheet::dismiss), "close", false);
+        PocketStyle.plain(close);
+        close.setCompoundDrawablePadding(0);
+        close.setPadding(dp(13), 0, 0, 0);
         close.setContentDescription("Fechar teclas do PC");
         header.addView(close, new LinearLayout.LayoutParams(dp(48), dp(48)));
         panel.addView(header);
@@ -560,7 +731,9 @@ public final class MainActivity extends Activity {
         if (connection != null && connection.supportsEditingShortcuts())
             addShortcutGroup(sheet, panel, "Edição", RemoteKey.CTRL_C, RemoteKey.CTRL_X, RemoteKey.CTRL_V, RemoteKey.CTRL_Z, RemoteKey.CTRL_Y, RemoteKey.DELETE, RemoteKey.CTRL_A);
         else addShortcutGroup(sheet, panel, "Edição", RemoteKey.CTRL_C, RemoteKey.CTRL_V, RemoteKey.CTRL_Z, RemoteKey.DELETE, RemoteKey.CTRL_A);
-        panel.addView(PocketStyle.icon(button("Voltar", sheet::dismiss), "back", false));
+        Button back = PocketStyle.centerIcon(PocketStyle.icon(button("Voltar", sheet::dismiss), "back", false));
+        ((LinearLayout.LayoutParams) back.getLayoutParams()).topMargin = dp(16);
+        panel.addView(back);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(panel);
         sheet.setContentView(scroll);
@@ -580,7 +753,8 @@ public final class MainActivity extends Activity {
         group.setPadding(0, dp(14), 0, 0);
         panel.addView(group);
         int available = getResources().getConfiguration().screenWidthDp - 40;
-        int columns = Math.max(1, Math.min(6, (int)(available / ((title.equals("Navegação") ? 62 : 82)
+        // Arrows, Home and End share one row and the five edit commands another on common phone widths.
+        int columns = Math.max(1, Math.min(6, (int)(available / ((title.equals("Navegação") ? 56 : 66)
                 * getResources().getConfiguration().fontScale))));
         for (int i = 0; i < keys.length; i += columns) {
             LinearLayout row = new LinearLayout(this);
@@ -595,18 +769,26 @@ public final class MainActivity extends Activity {
     }
 
     private Button shortcutButton(Dialog sheet, RemoteKey key) {
+        // Navigation keys are pressed in runs (down, down, down), so the sheet stays open for them;
+        // edit commands end the detour and return to typing.
+        boolean repeatable = key == RemoteKey.UP || key == RemoteKey.DOWN || key == RemoteKey.LEFT || key == RemoteKey.RIGHT
+                || key == RemoteKey.HOME || key == RemoteKey.END || key == RemoteKey.TAB || key == RemoteKey.SHIFT_TAB
+                || key == RemoteKey.DELETE;
+        Button[] self = new Button[1];
         Button control = button(key.label, () -> {
-            sheet.dismiss();
+            self[0].performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+            if (!repeatable) sheet.dismiss();
             sendShortcut(key);
         });
+        self[0] = control;
         control.setContentDescription(key.label);
-        control.setPadding(dp(3), dp(6), dp(3), dp(6));
-        control.setTextSize(14);
+        control.setPadding(dp(3), dp(8), dp(3), dp(8));
+        control.setTextSize(13);
         switch (key) {
-            case UP: control.setText("↑"); break;
-            case DOWN: control.setText("↓"); break;
-            case LEFT: control.setText("←"); break;
-            case RIGHT: control.setText("→"); break;
+            case UP: arrow(control, "arrow_up"); break;
+            case DOWN: arrow(control, "arrow_down"); break;
+            case LEFT: arrow(control, "arrow_left"); break;
+            case RIGHT: arrow(control, "arrow_right"); break;
             case CTRL_C: control.setText("Copiar"); PocketStyle.icon(control, "copy", true); break;
             case CTRL_V: control.setText("Colar"); PocketStyle.icon(control, "paste", true); break;
             case CTRL_Z: control.setText("Desfazer"); PocketStyle.icon(control, "undo", true); break;
@@ -616,6 +798,14 @@ public final class MainActivity extends Activity {
             default: break;
         }
         return control;
+    }
+
+    /** Icon-only arrow key; the spoken name stays in the content description. */
+    private void arrow(Button control, String icon) {
+        control.setText("");
+        PocketStyle.icon(control, icon, false);
+        control.setCompoundDrawablePadding(0);
+        PocketStyle.centerIcon(control);
     }
 
     private void sendShortcut(RemoteKey key) {
@@ -672,7 +862,7 @@ public final class MainActivity extends Activity {
             if (connection != current) return;
             connection = null;
             paired = false;
-            showHome(message);
+            showProblem(message);
         });
     }
 
@@ -698,12 +888,25 @@ public final class MainActivity extends Activity {
         if (preview != null && preview.getHolder().getSurface().isValid()) startCamera(preview.getHolder());
     }
 
+    @Override protected void onStart() {
+        super.onStart();
+        idle.removeCallbacks(backgroundTimeout);
+    }
+
     @Override protected void onStop() {
-        if (connection != null) disconnect();
+        // A quick trip to another app (copying a password, reading a message) keeps the session;
+        // a longer absence still closes it, so a forgotten phone does not stay connected.
+        if (connection != null) idle.postDelayed(backgroundTimeout, BACKGROUND_GRACE_MS);
         super.onStop();
     }
 
+    @Override public void onBackPressed() {
+        if (onBack != null) onBack.run();
+        else super.onBackPressed();
+    }
+
     @Override protected void onDestroy() {
+        idle.removeCallbacks(backgroundTimeout);
         closeConnection();
         network.shutdownNow();
         qrWorker.shutdownNow();

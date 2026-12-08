@@ -19,7 +19,7 @@ Os testes dos pacotes PocketKey 0.7.2 verificaram a passagem da 0.6.1 pelas mesm
 | Evidência | O que foi verificado |
 | --- | --- |
 | Pacotes assinados | Os verificadores de Windows e Android aceitaram a 0.7.2 a partir da versão de referência 0.6.1. O teste conferiu a identidade do MSI e comparou o APK extraído com o APK distribuído. |
-| APK em execução | No emulador Android 16 (API 36), o APK assinado percorreu pareamento, digitação, abertura e fechamento dos atalhos e retorno ao início. [Capturas do fluxo](design/pocketkey.md#telas-verificadas-na-072) |
+| APK em execução | No emulador Android 16 (API 36), o APK assinado percorreu pareamento, digitação, abertura e fechamento dos atalhos e retorno ao início. [Capturas do fluxo](design/pocketkey.md#telas-verificadas) |
 | Windows | A verificação do instalador conferiu versão, atalho e identidade de atualização. O teste de interface verificou a disposição em janela larga e estreita e a troca para a tela de confirmação. |
 
 O fluxo de atualização pelo menu da 0.7.1 em um aparelho físico continua pendente de verificação.

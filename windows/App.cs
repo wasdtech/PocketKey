@@ -19,7 +19,8 @@ internal sealed class App : Form
     private static readonly Color Mint = Color.FromArgb(145, 241, 205);
     private static readonly Color TextColor = Color.FromArgb(238, 246, 244);
     private static readonly Color Muted = Color.FromArgb(179, 199, 206);
-    private readonly ComboBox network = new ComboBox();
+    private static readonly Color Border = Color.FromArgb(88, 112, 125);
+    private readonly DarkComboBox network = new DarkComboBox();
     private readonly Panel qrCard = new Panel();
     private readonly Label approvalHeading = new Label();
     private readonly Panel deviceMark = new Panel();
@@ -29,21 +30,23 @@ internal sealed class App : Form
     private bool showingApproval;
     private readonly Label qrTitle = new Label();
     private readonly Label qrEmpty = new Label();
+    private readonly Label qrExpiry = new Label();
+    private int shownSeconds = -1;
     private readonly Label heading = new Label();
     private readonly Label networkLabel = new Label();
     private readonly PictureBox qr = new PictureBox();
     private readonly Label status = new Label();
-    private readonly Button stop = new Button();
-    private readonly Button start = new Button();
-    private readonly Button remove = new Button();
-    private readonly Button copyInvitation = new Button();
-    private readonly Button cancelInvitation = new Button();
+    private readonly PocketButton stop = new PocketButton();
+    private readonly PocketButton start = new PocketButton();
+    private readonly PocketButton remove = new PocketButton();
+    private readonly PocketButton copyInvitation = new PocketButton();
+    private readonly PocketButton cancelInvitation = new PocketButton();
     private readonly Label approvalText = new Label();
     private readonly Label approvalCode = new Label();
     private readonly Panel pairingPulse = new Panel();
-    private readonly Button approve = new Button();
-    private readonly Button decline = new Button();
-    private readonly Button updates = new Button();
+    private readonly PocketButton approve = new PocketButton();
+    private readonly PocketButton decline = new PocketButton();
+    private readonly PocketButton updates = new PocketButton();
     private readonly ContextMenuStrip phoneMenu = new ContextMenuStrip();
     private readonly ContextMenuStrip updatesMenu = new ContextMenuStrip();
     private readonly NotifyIcon tray = new NotifyIcon();
@@ -60,6 +63,7 @@ internal sealed class App : Form
     private bool checkingUpdate;
     private string approvedInstaller;
     private bool arranging;
+    private bool trayHintShown;
     private int pulseStep;
 
     [STAThread]
@@ -72,6 +76,7 @@ internal sealed class App : Form
         {
             if (first)
             {
+                WindowsUpdate.RemoveStaleInstallers();
                 using (var app = new App())
                 {
                     Application.Run(app);
@@ -121,8 +126,8 @@ internal sealed class App : Form
         brand.Padding = new Padding(0);
         brand.Paint += (sender, args) => {
             args.Graphics.Clear(brand.BackColor);
-            args.Graphics.DrawImage(brand.Image, 0, Pixel(6), Pixel(32), Pixel(32));
-            TextRenderer.DrawText(args.Graphics, brand.Text, brand.Font, new Rectangle(Pixel(39),0,brand.Width-Pixel(39),brand.Height),
+            DrawKeyboardMark(args.Graphics, new RectangleF(Pixel(1), (brand.Height - Pixel(24)) / 2f, Pixel(34), Pixel(24)), brand.ForeColor);
+            TextRenderer.DrawText(args.Graphics, brand.Text, brand.Font, new Rectangle(Pixel(46),0,brand.Width-Pixel(46),brand.Height),
                 brand.ForeColor, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
         };
         network.Font = new Font("Segoe UI", 13);
@@ -141,18 +146,29 @@ internal sealed class App : Form
         }
         network.DropDownStyle = ComboBoxStyle.DropDownList;
         network.AccessibleName = "Endereço do PC na rede";
-        network.SelectionChangeCommitted += (sender, args) => Pause("Rede selecionada. Clique em Retomar para ativar.");
+        // Picking another address restarts the receiver there right away instead of leaving it paused.
+        network.SelectionChangeCommitted += (sender, args) =>
+        {
+            var chosen = network.SelectedItem;
+            Pause("");
+            network.SelectedItem = chosen;
+            StartReceiver();
+        };
         Configure(start, "Gerar QR code", ShowInvitation, true);
         start.Enabled = false;
         qrCard.BackColor = SystemColors.Window;
         qrTitle.Text = "Parear celular";
         qrTitle.ForeColor = SystemColors.WindowText;
-        qrTitle.Font = new Font("Segoe UI", 13, FontStyle.Bold);
+        qrTitle.Font = new Font("Segoe UI", 15, FontStyle.Bold);
         qrTitle.TextAlign = ContentAlignment.MiddleCenter;
         qrEmpty.Text = "Nenhum convite ativo";
         qrEmpty.ForeColor = SystemColors.GrayText;
         qrEmpty.TextAlign = ContentAlignment.MiddleCenter;
-        qrCard.Controls.AddRange(new Control[] { qrTitle, qr, qrEmpty });
+        // Countdown under the QR, so nobody scans an invitation that is about to expire.
+        qrExpiry.ForeColor = Color.FromArgb(70, 84, 92);
+        qrExpiry.Font = new Font("Segoe UI", 10);
+        qrExpiry.TextAlign = ContentAlignment.MiddleCenter;
+        qrCard.Controls.AddRange(new Control[] { qrTitle, qr, qrEmpty, qrExpiry });
         qr.Visible = false;
         qr.SizeMode = PictureBoxSizeMode.CenterImage;
         qr.AccessibleName = "QR code de pareamento";
@@ -165,16 +181,17 @@ internal sealed class App : Form
         Configure(updates, "Atualizações", () => updatesMenu.Show(updates, new Point(0, updates.Height)));
         approvalText.TextAlign = ContentAlignment.MiddleCenter;
         approvalText.Font = new Font("Segoe UI", 11);
-        approvalCode.Font = new Font("Segoe UI", 40, FontStyle.Bold);
+        approvalCode.Font = new Font("Segoe UI", 44, FontStyle.Bold);
         approvalCode.TextAlign = ContentAlignment.MiddleCenter;
         approvalCode.BackColor = contrast ? SystemColors.Control : Surface;
+        if (!contrast) approvalCode.Paint += (sender, args) => PaintApprovalCode(args.Graphics);
         pairingPulse.Paint += (sender, args) => PaintPairingPulse(args.Graphics);
         Configure(approve, "Confirmar código", () => ResolveApproval(true), true);
         Configure(decline, "Recusar", () => ResolveApproval(false));
         Controls.AddRange(new Control[] { heading, status, networkLabel, network, start, copyInvitation, cancelInvitation,
             qrCard, brand, columnLine, approvalHeading, deviceMark, footerLine, approvalText, pairingPulse, approvalCode, approve, decline, stop, remove, updates });
         foreach (Control control in Controls)
-            if (!contrast && (control is Button || control == approvalCode || control == qrCard))
+            if (!contrast && (control is Button || control == qrCard))
                 control.SizeChanged += RoundCorners;
         ClientSizeChanged += (sender, args) => ArrangeControls();
         ArrangeControls();
@@ -195,17 +212,32 @@ internal sealed class App : Form
 
         var menu = new ContextMenuStrip();
         menu.Items.Add("Abrir", null, (sender, args) => OpenWindow());
-        menu.Items.Add("Pausar", null, (sender, args) => Pause("Teclado pausado. Clique em Retomar para conectar."));
-        menu.Items.Add("Remover celular", null, (sender, args) => RemovePhone());
+        var trayPause = menu.Items.Add("Pausar", null, (sender, args) => TogglePause());
+        var trayRemove = menu.Items.Add("Remover celular", null, (sender, args) => RemovePhone());
         menu.Items.Add("Importar atualização", null, (sender, args) => ImportUpdate());
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Sair", null, (sender, args) => { exiting = true; Close(); });
+        menu.Opening += (sender, args) =>
+        {
+            trayPause.Text = receiver == null ? "Retomar" : "Pausar";
+            trayRemove.Enabled = store.HasPhone;
+        };
+        if (!contrast) menu.Renderer = phoneMenu.Renderer = updatesMenu.Renderer = new DarkMenuRenderer();
         tray.Icon = pocketIcon;
         tray.Text = AppName;
+        // The tray tooltip mirrors the heading, so the state is visible without opening the window.
+        heading.TextChanged += (sender, args) =>
+        {
+            string label = AppName + " · " + heading.Text;
+            tray.Text = label.Length > 63 ? label.Substring(0, 63) : label;
+        };
         tray.ContextMenuStrip = menu;
         tray.DoubleClick += (sender, args) => OpenWindow();
+        tray.MouseClick += (sender, args) => { if (args.Button == MouseButtons.Left) OpenWindow(); };
         tray.Visible = true;
         timer.Tick += (sender, args) =>
         {
+            UpdateExpiry();
             if (approval != null && SystemInformation.IsMenuAnimationEnabled)
             {
                 pulseStep = (pulseStep + 1) % 3;
@@ -225,10 +257,20 @@ internal sealed class App : Form
             args.Handled = args.SuppressKeyPress = true;
         };
         timer.Start();
-        Shown += (sender, args) => StartReceiver();
+        Shown += (sender, args) => { StartReceiver(); ActiveControl = start.Enabled ? (Control)start : stop; };
         FormClosing += (sender, args) =>
         {
-            if (!exiting && args.CloseReason == CloseReason.UserClosing) { args.Cancel = true; Hide(); }
+            if (!exiting && args.CloseReason == CloseReason.UserClosing)
+            {
+                args.Cancel = true;
+                Hide();
+                // The first close explains where the app went, so it does not look like it quit or vanished.
+                if (!trayHintShown)
+                {
+                    trayHintShown = true;
+                    tray.ShowBalloonTip(5000, AppName, "O PocketKey continua ativo perto do relógio. Clique duas vezes no ícone para abrir.", ToolTipIcon.Info);
+                }
+            }
         };
         FormClosed += (sender, args) =>
         {
@@ -254,14 +296,15 @@ internal sealed class App : Form
         {
             button.UseVisualStyleBackColor = false;
             button.FlatStyle = FlatStyle.Flat;
-            button.BackColor = primary ? Mint : Raised;
+            // Secondary actions are outlined on the window color, as in the concept, so the mint action leads.
+            button.BackColor = primary ? Mint : Ink;
             button.ForeColor = primary ? Ink : TextColor;
-            button.FlatAppearance.BorderColor = Color.FromArgb(82, 105, 118);
+            button.FlatAppearance.BorderColor = Border;
             button.FlatAppearance.BorderSize = primary ? 0 : 1;
             button.Font = new Font("Segoe UI", primary ? 14 : 12, primary ? FontStyle.Bold : FontStyle.Regular);
             switch (text)
             {
-                case "Copiar código": button.Tag = "\uE8C8"; break;
+                case "Copiar código": button.Tag = "\uE77F"; break;
                 case "Pausar": button.Tag = "\uE769"; break;
                 case "Celular": button.Tag = "\uE8EA"; break;
                 case "Atualizações": button.Tag = "\uE713"; break;
@@ -285,7 +328,7 @@ internal sealed class App : Form
         if (hover && Control.MouseButtons == MouseButtons.Left) fill = ControlPaint.Dark(fill, 0.1f);
         using (var path = new System.Drawing.Drawing2D.GraphicsPath())
         using (var brush = new SolidBrush(fill))
-        using (var pen = new Pen(primary ? fill : Muted))
+        using (var pen = new Pen(primary ? fill : hover ? Muted : Border))
         {
             path.AddArc(0, 0, d, d, 180, 90);
             path.AddArc(width-d, 0, d, d, 270, 90);
@@ -318,7 +361,23 @@ internal sealed class App : Form
         TextRenderer.DrawText(args.Graphics, button.Text, button.Font, label,
             button.Enabled ? button.ForeColor : primary ? Raised : Muted,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-        if (button.Focused) ControlPaint.DrawFocusRectangle(args.Graphics, Rectangle.Inflate(button.ClientRectangle, -5, -5), button.ForeColor, fill);
+        var pocket = button as PocketButton;
+        if (pocket != null && pocket.KeyboardCues)
+        {
+            // Keyboard focus gets a visible 2 px ring instead of the classic dotted rectangle, and only for keyboard users.
+            int inset = (int)Math.Ceiling(args.Graphics.DpiX / 96);
+            using (var ring = new Pen(primary ? Ink : Mint, 2 * args.Graphics.DpiX / 96))
+            using (var path = new System.Drawing.Drawing2D.GraphicsPath())
+            {
+                int w = width - 2 * inset, h = height - 2 * inset, r = Math.Max(1, d - 2 * inset);
+                path.AddArc(inset, inset, r, r, 180, 90);
+                path.AddArc(inset + w - r, inset, r, r, 270, 90);
+                path.AddArc(inset + w - r, inset + h - r, r, r, 0, 90);
+                path.AddArc(inset, inset + h - r, r, r, 90, 90);
+                path.CloseFigure();
+                args.Graphics.DrawPath(ring, path);
+            }
+        }
     }
 
     [DllImport("dwmapi.dll")]
@@ -352,6 +411,29 @@ internal sealed class App : Form
         }
     }
 
+    /// <summary>Outline keyboard emblem shared with the Android wordmark.</summary>
+    private static void DrawKeyboardMark(Graphics g, RectangleF area, Color color)
+    {
+        var state = g.Save();
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        g.TranslateTransform(area.X, area.Y);
+        g.ScaleTransform(area.Width / 34f, area.Height / 24f);
+        using (var pen = new Pen(color, 2f))
+        using (var fill = new SolidBrush(color))
+        using (var outline = new System.Drawing.Drawing2D.GraphicsPath())
+        {
+            outline.AddArc(2, 3, 8, 8, 180, 90);
+            outline.AddArc(24, 3, 8, 8, 270, 90);
+            outline.AddArc(24, 13, 8, 8, 0, 90);
+            outline.AddArc(2, 13, 8, 8, 90, 90);
+            outline.CloseFigure();
+            g.DrawPath(pen, outline);
+            for (int x = 8; x <= 26; x += 6) g.FillEllipse(fill, x - 1.3f, 7.7f, 2.6f, 2.6f);
+            g.FillRectangle(fill, 9, 14, 16, 3);
+        }
+        g.Restore(state);
+    }
+
     private void DrawDevices(Graphics g)
     {
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
@@ -383,12 +465,17 @@ internal sealed class App : Form
 
     private void DrawNetworkItem(object sender, DrawItemEventArgs args)
     {
-        bool selected = (args.State & DrawItemState.Selected) != 0;
-        using (var fill = new SolidBrush(selected ? Raised : Surface)) args.Graphics.FillRectangle(fill, args.Bounds);
+        // The closed box shows the address plainly; the frame color marks focus, so no dotted rectangle there.
+        bool closedBox = (args.State & DrawItemState.ComboBoxEdit) != 0;
+        bool selected = !closedBox && (args.State & DrawItemState.Selected) != 0;
+        var area = args.Bounds;
+        // Focus changes redraw the closed box outside WM_PAINT; stay clear of the chevron the combo paints.
+        if (closedBox) area.Width = Math.Min(area.Width, network.Width - Pixel(36) - area.X);
+        using (var fill = new SolidBrush(selected ? Raised : Surface)) args.Graphics.FillRectangle(fill, area);
         var item = args.Index >= 0 ? network.Items[args.Index] : network.SelectedItem;
-        if (item != null) TextRenderer.DrawText(args.Graphics, item.ToString(), network.Font, args.Bounds, TextColor,
+        var text = new Rectangle(area.X + Pixel(closedBox ? 8 : 10), area.Y, area.Width - Pixel(12), area.Height);
+        if (item != null) TextRenderer.DrawText(args.Graphics, item.ToString(), network.Font, text, TextColor,
             TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
-        args.DrawFocusRectangle();
     }
 
     private static Icon CreatePocketIcon()
@@ -433,7 +520,7 @@ internal sealed class App : Form
             int cardX = wide ? 50 + column : 24;
             int cardY = wide ? 24 : 310;
             int qrSize = Math.Min(232, cardWidth - 28);
-            int footerY = cardY + qrSize + 72;
+            int footerY = cardY + qrSize + 72 + 26;
             if (wide) footerY = Math.Max(footerY, ClientSize.Height * 96 / DeviceDpi - 62);
             int bodyTop = wide ? 56 : 0;
             Place(deviceMark, 24, showingApproval ? 22 : 10, showingApproval ? full : column, 46);
@@ -448,34 +535,37 @@ internal sealed class App : Form
             Place(cancelInvitation, 34 + small, 276, column - small - 10, 42);
             if (!wide) { cardY += 22; footerY += 22; }
             if (wide) cardY = 40;
-            Place(columnLine, cardX - 14, 16, 1, qrSize + 100);
+            Place(columnLine, cardX - 14, 16, 1, qrSize + 126);
             columnLine.Visible = wide && !showingApproval;
-            Place(qrCard, cardX, cardY, cardWidth, qrSize + 60);
+            Place(qrCard, cardX, cardY, cardWidth, qrSize + 86);
+            Place(qrExpiry, 10, 50 + qrSize, cardWidth - 20, 26);
             Place(qrTitle, 10, 10, cardWidth - 20, 36);
             Place(qr, (cardWidth - qrSize) / 2, 48, qrSize, qrSize);
             Place(qrEmpty, 12, 48, cardWidth - 24, qrSize);
             int decisionWidth = Math.Min(430, full), decisionX = 24 + (full - decisionWidth) / 2;
-            Place(approvalHeading, 24, 76, full, 65);
-            Place(pairingPulse, decisionX, 146, decisionWidth, 26);
-            Place(approvalCode, decisionX + 12, 185, decisionWidth - 24, 82);
-            Place(approvalText, decisionX, 271, decisionWidth, 53);
-            Place(approve, decisionX, 334, decisionWidth, 46);
-            Place(decline, decisionX, 391, decisionWidth, 46);
-            if (showingApproval) footerY = Math.Max(468, ClientSize.Height * 96 / DeviceDpi - 62);
-            else if (wide) footerY = Math.Max(footerY, cardY + qrSize + 84);
+            // Compact enough that the default 556 px window shows the footer without a scroll bar.
+            Place(approvalHeading, 24, 66, full, 60);
+            Place(pairingPulse, decisionX, 128, decisionWidth, 26);
+            Place(approvalCode, decisionX + 12, 160, decisionWidth - 24, 88);
+            Place(approvalText, decisionX, 250, decisionWidth, 42);
+            Place(approve, decisionX, 296, decisionWidth, 46);
+            Place(decline, decisionX, 350, decisionWidth, 46);
+            if (showingApproval) footerY = Math.Max(420, ClientSize.Height * 96 / DeviceDpi - 62);
+            else if (wide) footerY = Math.Max(footerY, cardY + qrSize + 110);
             int headerHeight = 54;
             Place(brand, 24, 0, full, 44);
             foreach (Control item in new Control[] {deviceMark, heading, status, networkLabel, network, start, copyInvitation,
                      qrCard, columnLine, approvalHeading, pairingPulse, approvalCode, approvalText, approve, decline})
                 item.Top += Pixel(headerHeight);
-            footerY = Math.Max(footerY, (showingApproval ? 460 : cardY + qrSize + 76) + headerHeight);
+            footerY = Math.Max(footerY, (showingApproval ? 420 : cardY + qrSize + 102) + headerHeight);
             Place(footerLine, 0, footerY - 14, width + 18, 1);
             if (wide)
             {
-                int third = (full - 20) / 3;
-                Place(stop, 24, footerY, third, 44);
-                Place(remove, 34 + third, footerY, third, 44);
-                Place(updates, 44 + 2 * third, footerY, full - 20 - 2 * third, 44);
+                // Session controls on the left, app maintenance on the right, as in the concept footer.
+                int session = Math.Min(190, (full - 20) / 3);
+                Place(stop, 24, footerY, session, 44);
+                Place(remove, 34 + session, footerY, session, 44);
+                Place(updates, 24 + full - session, footerY, session, 44);
             }
             else
             {
@@ -486,6 +576,38 @@ internal sealed class App : Form
             AutoScrollMinSize = new Size(Pixel(324), Pixel(footerY + (wide ? 62 : 114)));
         }
         finally { ResumeLayout(); arranging = false; }
+    }
+
+    /// <summary>Code card with a rounded border and spaced digits, so the four numbers read apart at a glance.</summary>
+    private void PaintApprovalCode(Graphics g)
+    {
+        g.Clear(BackColor);
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        int w = approvalCode.Width - 1, h = approvalCode.Height - 1, d = Math.Min(Pixel(18), h);
+        using (var path = new System.Drawing.Drawing2D.GraphicsPath())
+        using (var fill = new SolidBrush(Surface))
+        using (var pen = new Pen(Border, Math.Max(1, Pixel(1))))
+        {
+            path.AddArc(0, 0, d, d, 180, 90);
+            path.AddArc(w - d, 0, d, d, 270, 90);
+            path.AddArc(w - d, h - d, d, d, 0, 90);
+            path.AddArc(0, h - d, d, d, 90, 90);
+            path.CloseFigure();
+            g.FillPath(fill, path);
+            g.DrawPath(pen, path);
+        }
+        string code = approvalCode.Text ?? "";
+        const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter;
+        int gap = Pixel(14), total = 0;
+        var widths = new int[code.Length];
+        for (int i = 0; i < code.Length; i++)
+            total += widths[i] = TextRenderer.MeasureText(g, code[i].ToString(), approvalCode.Font, Size.Empty, flags).Width;
+        int x = (w - total - gap * Math.Max(0, code.Length - 1)) / 2;
+        for (int i = 0; i < code.Length; i++)
+        {
+            TextRenderer.DrawText(g, code[i].ToString(), approvalCode.Font, new Rectangle(x, 0, widths[i], h), TextColor, Surface, flags);
+            x += widths[i] + gap;
+        }
     }
 
     private void PaintPairingPulse(Graphics graphics)
@@ -502,6 +624,19 @@ internal sealed class App : Form
                 graphics.FillEllipse(brush, pairingPulse.Width / 2 - diameter / 2 + (dot - 1) * gap,
                     (pairingPulse.Height - diameter) / 2, diameter, diameter);
         }
+    }
+
+    private void UpdateExpiry()
+    {
+        var running = receiver;
+        int seconds = running == null || qr.Image == null ? 0 : (int)Math.Ceiling(running.InvitationRemaining.TotalSeconds);
+        if (seconds == shownSeconds) return;
+        shownSeconds = seconds;
+        qrExpiry.Visible = seconds > 0;
+        qrExpiry.Text = seconds > 0 ? string.Format("Vence em {0}:{1:00}", seconds / 60, seconds % 60) : "";
+        // The last half minute turns a darker amber (5.9:1 on white) as a cue to generate a new code.
+        qrExpiry.ForeColor = seconds <= 30 ? Color.FromArgb(150, 72, 0) : Color.FromArgb(70, 84, 92);
+        qrExpiry.AccessibleName = seconds > 0 ? "O QR code vence em " + (seconds / 60) + " minutos e " + (seconds % 60) + " segundos" : "";
     }
 
     private void OpenWindow() { Show(); WindowState = FormWindowState.Normal; Activate(); }
@@ -632,7 +767,7 @@ internal sealed class App : Form
         ResolveApproval(false);
         invitationCode = receiver.IssueInvitation();
         RenderInvitation();
-        status.Text = "Escaneie o QR no Android ou copie o código. O convite vence em cinco minutos.";
+        status.Text = "Escaneie o QR no Android ou copie o código.";
     }
 
     private void RenderInvitation()
@@ -683,6 +818,8 @@ internal sealed class App : Form
             approvalCode.AccessibleName = "Código de confirmação " + string.Join(" ", code.ToCharArray());
             ShowApproval(true);
             OpenWindow();
+            // Enter must never approve by accident: the safe choice holds the focus.
+            ActiveControl = decline;
         });
         if (pending.Task.Wait(TimeSpan.FromSeconds(25))) return pending.Task.Result;
         pending.TrySetResult(false);
@@ -781,9 +918,111 @@ internal sealed class App : Form
         qr.Image = image;
         qr.Visible = image != null;
         qrEmpty.Visible = image == null;
+        UpdateExpiry();
         if (image == null) invitationCode = null;
         copyInvitation.Enabled = image != null && approval == null;
         cancelInvitation.Enabled = image != null;
         if (oldImage != null) oldImage.Dispose();
+    }
+}
+
+/// <summary>Button that tells the painter whether keyboard focus cues should be visible.</summary>
+internal sealed class PocketButton : Button
+{
+    internal bool KeyboardCues { get { return ShowFocusCues; } }
+    protected override bool ShowFocusCues { get { return Focused && base.ShowFocusCues; } }
+}
+
+/// <summary>Owner-drawn combo box whose frame and chevron follow the dark palette instead of the light system border.</summary>
+internal sealed class DarkComboBox : ComboBox
+{
+    internal Color Frame = Color.FromArgb(88, 112, 125);
+    internal Color Accent = Color.FromArgb(145, 241, 205);
+    internal Color Glyph = Color.FromArgb(238, 246, 244);
+
+    protected override void WndProc(ref Message m)
+    {
+        base.WndProc(ref m);
+        if (m.Msg == 0x000F) PaintFrame();
+    }
+
+    // The closed box is also redrawn through DrawItem on focus and selection changes, outside WM_PAINT.
+    protected override void OnDrawItem(DrawItemEventArgs e)
+    {
+        base.OnDrawItem(e);
+        if ((e.State & DrawItemState.ComboBoxEdit) != 0) BeginInvoke(new Action(PaintFrame));
+    }
+
+    private void PaintFrame()
+    {
+        if (IsDisposed || !IsHandleCreated || DrawMode != DrawMode.OwnerDrawFixed || SystemInformation.HighContrast || Parent == null) return;
+        using (var g = Graphics.FromHwnd(Handle))
+        {
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            float scale = DeviceDpi / 96f;
+            int arrow = (int)(34 * scale), d = (int)(12 * scale);
+            var bounds = new Rectangle(0, 0, Width - 1, Height - 1);
+            using (var fill = new SolidBrush(BackColor))
+                g.FillRectangle(fill, Width - arrow - 2, 0, arrow + 2, Height);
+            using (var path = new System.Drawing.Drawing2D.GraphicsPath())
+            {
+                path.AddArc(bounds.Left, bounds.Top, d, d, 180, 90);
+                path.AddArc(bounds.Right - d, bounds.Top, d, d, 270, 90);
+                path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
+                path.AddArc(bounds.Left, bounds.Bottom - d, d, d, 90, 90);
+                path.CloseFigure();
+                using (var outside = new Region(new Rectangle(0, 0, Width, Height)))
+                using (var parent = new SolidBrush(Parent.BackColor))
+                {
+                    outside.Exclude(path);
+                    g.FillRegion(parent, outside);
+                }
+                using (var pen = new Pen(Focused ? Accent : Frame, Focused ? 2 * scale : scale)) g.DrawPath(pen, path);
+            }
+            float cx = Width - arrow / 2f - 2 * scale, cy = Height / 2f;
+            using (var pen = new Pen(Glyph, 1.7f * scale))
+            {
+                pen.StartCap = pen.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                pen.LineJoin = System.Drawing.Drawing2D.LineJoin.Round;
+                g.DrawLines(pen, new[] { new PointF(cx - 6 * scale, cy - 3 * scale), new PointF(cx, cy + 3 * scale),
+                    new PointF(cx + 6 * scale, cy - 3 * scale) });
+            }
+        }
+    }
+
+    protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+    protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+}
+
+/// <summary>Dark menus for the Celular, Atualizações and tray menus, so they no longer flash the light system theme.</summary>
+internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
+{
+    private static readonly Color Text = Color.FromArgb(238, 246, 244);
+    private static readonly Color Disabled = Color.FromArgb(132, 153, 161);
+
+    internal DarkMenuRenderer() : base(new Palette()) { RoundedEdges = false; }
+
+    protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+    {
+        e.TextColor = e.Item.Enabled ? Text : Disabled;
+        base.OnRenderItemText(e);
+    }
+
+    private sealed class Palette : ProfessionalColorTable
+    {
+        private static readonly Color Menu = Color.FromArgb(24, 39, 49);
+        private static readonly Color Hover = Color.FromArgb(40, 62, 74);
+        private static readonly Color Edge = Color.FromArgb(88, 112, 125);
+        public override Color ToolStripDropDownBackground { get { return Menu; } }
+        public override Color ImageMarginGradientBegin { get { return Menu; } }
+        public override Color ImageMarginGradientMiddle { get { return Menu; } }
+        public override Color ImageMarginGradientEnd { get { return Menu; } }
+        public override Color MenuBorder { get { return Edge; } }
+        public override Color MenuItemBorder { get { return Hover; } }
+        public override Color MenuItemSelected { get { return Hover; } }
+        public override Color MenuItemSelectedGradientBegin { get { return Hover; } }
+        public override Color MenuItemSelectedGradientEnd { get { return Hover; } }
+        public override Color SeparatorDark { get { return Edge; } }
+        public override Color SeparatorLight { get { return Menu; } }
     }
 }
