@@ -59,6 +59,8 @@ Design a follow-up high-fidelity interface board for PocketKey, a Portuguese And
 | Detalhes do PC salvo | [Meu PC](android-meu-pc.png) |
 | Leitura do QR | [Escanear](android-escanear.png) |
 | Código copiado do PC | [Colar código](android-colar-codigo.png) |
+| QR de outro PC | [Trocar o PC salvo?](android-trocar-pc.png) |
+| QR fora da rede local | [Endereço recusado](android-endereco-externo.png) |
 | Aprovação no Android | [Aguardando confirmação](android-confirmacao.png) |
 | Digitação ao vivo | [Teclado](android-teclado.png) |
 | Navegação e edição | [Teclas do PC](android-atalhos.png) · [com fonte 2×](android-atalhos-fonte-2x.png) |
