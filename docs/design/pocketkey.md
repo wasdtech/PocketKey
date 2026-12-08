@@ -12,8 +12,8 @@ O PocketKey usa fundo grafite azulado, superfícies mais claras e verde-menta na
 | Android · **Teclas do PC** | **Navegação** reúne as setas, Home, End, Tab, Shift+Tab e Esc. **Edição** inclui copiar, colar, desfazer, Delete e selecionar tudo. Recortar e refazer aparecem quando o PC anuncia suporte | Setas, Home, End, Tab, Shift+Tab e Delete mantêm o painel aberto para toques repetidos. As demais teclas enviam o comando e fecham o painel. **Voltar** ou **×** fecha o painel e retorna ao editor |
 | Android · **Colar código** | Campo do código `twifi2\|…`, **Colar da área de transferência** e **Conectar com este código** | **Cancelar** ou Voltar retorna à tela inicial |
 | Android · **Atualizações** | Importação de pacote assinado por arquivo | **Voltar** retorna à tela inicial |
-| Windows · **Celular** | **Gerar QR code**, **Cancelar QR** e **Remover celular**. Cancelar invalida o convite ativo. Remover revoga o celular autorizado após confirmação | Fechar o menu conserva a sessão |
-| Windows · **Atualizações** | **Importar arquivo** e número da versão instalada | Ao importar, o receptor pede para pausar antes de abrir o seletor |
+| Windows · **Celular** | **Gerar QR code**, **Cancelar convite** e **Remover celular**. Cancelar invalida o convite ativo. Remover revoga o celular autorizado após confirmação | Fechar o menu conserva a sessão |
+| Windows · **Atualizações** | **Importar arquivo** e número da versão instalada | Ao importar, o PocketKey pede para pausar antes de abrir o seletor |
 
 ## Confirmação de pareamento
 

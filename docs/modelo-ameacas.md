@@ -26,7 +26,7 @@ O app transporta texto e ações de teclado de um celular para a janela ativa do
 
 ## Riscos residuais e próximos controles
 
-- Compartilhe o QR apenas com quem deve controlar o PC. Confirme o pareamento depois de comparar o número visível no Android. Ao conectar a um Windows 0.2, aplica-se o pareamento temporário daquela versão.
+- Compartilhe o QR apenas com quem deve controlar o PC. Confirme o pareamento depois de comparar o número visível no Android. O Android recusa QR de endereços fora da rede local e pergunta antes de trocar o PC salvo por outro.
 - A entrada chega à janela que estiver ativa no PC no momento do envio. Prefira selecionar o destino no Windows antes de começar e pausar a sessão ao trocar de contexto.
 - Os instaladores Windows 0.7.2 são distribuídos sem Authenticode. A assinatura do `.twupdate` é conferida dentro do app. Os hashes dos arquivos de distribuição ficam em `dist/SHA256SUMS.txt`.
 - Antes de habilitar a consulta online, definir a origem HTTPS dos releases, a recuperação e rotação da chave e os testes do fluxo de download. [Checklist de publicação](atualizacoes.md#preparar-a-publicação-no-github)

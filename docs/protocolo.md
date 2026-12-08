@@ -43,4 +43,4 @@ Clientes anteriores podem enviar o modo de autenticação logo depois da respost
 
 ## Compatibilidade de atualização
 
-O Android 0.3 ainda lê um QR `twifi1` do Windows 0.2 para uma sessão temporária. Esse modo não salva um PC. O Windows 0.3 emite apenas `twifi2`, com confirmação local para o primeiro pareamento. Para atualizar primeiro o Windows, em seguida atualize o Android para voltar a se conectar.
+Desde a 0.8.3 o Android recusa QR `twifi1`, que abria sessão sem credencial nem código de confirmação, e aceita apenas endereços de rede local (10/8, 172.16/12, 192.168/16 e 100.64/10). Um QR com o mesmo certificado e outro endereço atualiza o PC salvo; um QR de outro PC pede confirmação antes de substituí-lo. O Windows emite apenas `twifi2` desde a 0.3, com confirmação local para o primeiro pareamento. Para atualizar primeiro o Windows, em seguida atualize o Android para voltar a se conectar.

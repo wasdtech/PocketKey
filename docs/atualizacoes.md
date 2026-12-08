@@ -8,7 +8,7 @@ O menu está disponível desde a 0.6. Quem ainda usa a 0.5 instala uma vez o MSI
 - [PocketKey 0.7.2 para Android](../dist/PocketKey-Android-0.7.2.twupdate)
 - [Pacote histórico 0.6.1 para Windows](../dist/0.6.1/TecladoWiFi-Windows-0.6.1.twupdate) · [pacote histórico para Android](../dist/0.6.1/TecladoWiFi-Android-0.6.1.twupdate)
 
-No Windows, abra **Atualizações → Importar arquivo** na janela principal ou **Importar atualização** na bandeja. O app pausa o teclado remoto antes de abrir o seletor e fecha quando você autoriza iniciar o MSI. No Android, abra **Atualizações**, selecione o arquivo e confirme a instalação no sistema. Se o Android precisar autorizar o app como fonte de instalação, a tela oferece acesso à configuração correspondente e pede confirmação novamente ao voltar.
+No Windows, abra **Atualizações → Importar arquivo** na janela principal ou **Importar arquivo de atualização** na bandeja. O app pausa o PocketKey antes de abrir o seletor e fecha quando você autoriza iniciar o MSI. No Android, abra **Atualizações**, selecione o arquivo e confirme a instalação no sistema. Se o Android precisar autorizar o app como fonte de instalação, a tela oferece acesso à configuração correspondente e pede confirmação novamente ao voltar.
 
 O fluxo recusa versões iguais ou anteriores. A versão PocketKey 0.7.2 pode ser importada pela 0.6.1. A atualização usa a mesma identidade dos apps e mantém o pareamento no perfil.
 
@@ -52,6 +52,8 @@ O verificador é compartilhado por contrato entre Java e C#. Aceita somente mani
 ## Chave de atualização
 
 `updates/update-public.cer` é público e precisa acompanhar o código. `.signing/update-key.dpapi` é a chave privada protegida pelo DPAPI do usuário Windows que emite os pacotes. Mantenha esse material protegido e preserve o perfil usado para assinar. O arquivo DPAPI depende da conta e do ambiente Windows que o protegeu. Para transferir a operação a outro mantenedor ou outra máquina, planeje a migração ou a rotação antes de perder acesso à chave original. `New-UpdateSigningKey.ps1` serve para a inicialização de uma nova cadeia de confiança e recusa sobrescrever a atual.
+
+A chave do APK fica em `.signing/apk-release.p12`, com a senha em `.signing/apk-release-password.txt`. Antes da 0.8.3 ela ficava em `.build`, que é cache de build e pode ser apagado. Sem essa chave, nenhum Android instalado aceita uma atualização. O build recusa assinar quando a chave não está em `.signing` (ou nas variáveis `TECLADOWIFI_RELEASE_KEYSTORE` e `TECLADOWIFI_RELEASE_PASSWORD_FILE`). Guarde uma cópia cifrada das duas chaves fora deste computador, em dois lugares, e confira de tempos em tempos que a cópia abre.
 
 ## Preparar a publicação no GitHub
 
