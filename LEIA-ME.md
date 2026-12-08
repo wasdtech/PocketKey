@@ -2,9 +2,9 @@
 
 Use o teclado do Android para digitar na janela ativa do Windows pela rede local.
 
-**Versão 0.8.1.** A interface foi refinada nas duas plataformas: visor na leitura do QR, contagem de validade do convite no Windows e sessão mantida por 30 segundos fora do app no Android. Em **Atualizações → Verificar atualizações**, o PocketKey consulta as versões publicadas no GitHub. O download e a instalação pedem confirmação. O painel **Teclas do PC** reúne as setas e as ações de edição. Com o celular e o PC atualizados, você também pode recortar e refazer no aplicativo aberto no Windows. Veja o [teclado no Android](docs/design/android-teclado.png), o [painel de atalhos](docs/design/android-atalhos.png) e a [janela de conexão no Windows](docs/design/windows-conexao.png).
+**Versão 0.8.2.** O PocketKey ganhou ícone próprio na barra de tarefas, no menu Iniciar e em Aplicativos instalados do Windows. A 0.8.1 refinou a interface nas duas plataformas: visor na leitura do QR, contagem de validade do convite no Windows e sessão mantida por 30 segundos fora do app no Android. Em **Atualizações → Verificar atualizações**, o PocketKey consulta as versões publicadas no GitHub. O download e a instalação pedem confirmação. O painel **Teclas do PC** reúne as setas e as ações de edição. Com o celular e o PC atualizados, você também pode recortar e refazer no aplicativo aberto no Windows. Veja o [teclado no Android](docs/design/android-teclado.png), o [painel de atalhos](docs/design/android-atalhos.png) e a [janela de conexão no Windows](docs/design/windows-conexao.png).
 
-**Para uma instalação nova:** [Windows](https://github.com/wasdtech/PocketKey/releases/download/v0.8.1/PocketKey-Windows.msi) · [Android](https://github.com/wasdtech/PocketKey/releases/download/v0.8.1/PocketKey-Android.apk)
+**Para uma instalação nova:** [Windows](https://github.com/wasdtech/PocketKey/releases/download/v0.8.2/PocketKey-Windows.msi) · [Android](https://github.com/wasdtech/PocketKey/releases/download/v0.8.2/PocketKey-Android.apk)
 
 ## Instalação
 
@@ -19,7 +19,7 @@ Para instalar o atualizador pela primeira vez, abra o APK ou MSI desta distribui
 
 ### Atualizar por arquivo
 
-Em **Atualizações → Importar arquivo**, escolha o pacote do seu sistema. Confira a versão e confirme no instalador. Quem usa o atualizador da 0.6 ou da 0.6.1 pode importar o PocketKey 0.8.1 diretamente. [Atualização Windows](https://github.com/wasdtech/PocketKey/releases/download/v0.8.1/PocketKey-Windows-0.8.1.twupdate) · [Atualização Android](https://github.com/wasdtech/PocketKey/releases/download/v0.8.1/PocketKey-Android-0.8.1.twupdate)
+Em **Atualizações → Importar arquivo**, escolha o pacote do seu sistema. Confira a versão e confirme no instalador. Quem usa o atualizador da 0.6 ou da 0.6.1 pode importar o PocketKey 0.8.2 diretamente. [Atualização Windows](https://github.com/wasdtech/PocketKey/releases/download/v0.8.2/PocketKey-Windows-0.8.2.twupdate) · [Atualização Android](https://github.com/wasdtech/PocketKey/releases/download/v0.8.2/PocketKey-Android-0.8.2.twupdate)
 
 Quem usa a 0.7, 0.7.1 ou 0.7.2 também pode importar esses pacotes diretamente. Se **Recortar** e **Refazer** ainda não aparecerem, confira a versão em **Atualizações** nos dois aparelhos e reconecte o celular.
 
