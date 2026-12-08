@@ -1,14 +1,17 @@
 package br.com.tecladowifi;
 
+/** Teclas e atalhos enviados ao PC; o nome falado e exibido vem das tabelas de Strings. */
 enum RemoteKey {
-    TAB("Tab"), SHIFT_TAB("Shift+Tab"), ESC("Esc"),
-    LEFT("Seta para a esquerda"), RIGHT("Seta para a direita"),
-    UP("Seta para cima"), DOWN("Seta para baixo"),
-    HOME("Home"), END("End"), DELETE("Delete"),
-    CTRL_A("Ctrl+A · Selecionar tudo"), CTRL_C("Ctrl+C · Copiar"),
-    CTRL_V("Ctrl+V · Colar no PC"), CTRL_Z("Ctrl+Z · Desfazer"),
-    CTRL_X("Ctrl+X · Recortar"), CTRL_Y("Ctrl+Y · Refazer");
+    TAB("KeyTab"), SHIFT_TAB("KeyShiftTab"), ESC("KeyEsc"),
+    LEFT("KeyLeft"), RIGHT("KeyRight"),
+    UP("KeyUp"), DOWN("KeyDown"),
+    HOME("KeyHome"), END("KeyEnd"), DELETE("KeyDelete"),
+    CTRL_A("KeyCtrlA"), CTRL_C("KeyCtrlC"),
+    CTRL_V("KeyCtrlV"), CTRL_Z("KeyCtrlZ"),
+    CTRL_X("KeyCtrlX"), CTRL_Y("KeyCtrlY");
 
-    final String label;
-    RemoteKey(String label) { this.label = label; }
+    private final String key;
+    RemoteKey(String key) { this.key = key; }
+
+    String label() { return Strings.get(key); }
 }

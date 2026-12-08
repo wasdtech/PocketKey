@@ -12,8 +12,9 @@ O PocketKey usa fundo grafite azulado, superfícies mais claras e verde-menta na
 | Android · **Teclas do PC** | **Navegação** reúne as setas, Home, End, Tab, Shift+Tab e Esc. **Edição** inclui copiar, colar, desfazer, Delete e selecionar tudo. Recortar e refazer aparecem quando o PC anuncia suporte | Setas, Home, End, Tab, Shift+Tab e Delete mantêm o painel aberto para toques repetidos. As demais teclas enviam o comando e fecham o painel. **Voltar** ou **×** fecha o painel e retorna ao editor |
 | Android · **Colar código** | Campo do código `twifi2\|…`, **Colar da área de transferência** e **Conectar com este código** | **Cancelar** ou Voltar retorna à tela inicial |
 | Android · **Atualizações** | Importação de pacote assinado por arquivo | **Voltar** retorna à tela inicial |
+| Android · **Idioma (Language)** | Lista dos dez idiomas, cada um escrito na própria língua, com o atual marcado | Ao escolher, o app salva a opção e redesenha a tela. **Cancelar** mantém o idioma atual |
 | Windows · **Celular** | **Gerar QR code**, **Cancelar convite** e **Remover celular**. Cancelar invalida o convite ativo. Remover revoga o celular autorizado após confirmação | Fechar o menu conserva a sessão |
-| Windows · **Atualizações** | **Importar arquivo** e número da versão instalada | Ao importar, o PocketKey pede para pausar antes de abrir o seletor |
+| Windows · **Atualizações** | **Importar arquivo**, número da versão instalada e o submenu **Idioma (Language)**, que também está no menu da bandeja | Ao importar, o PocketKey pede para pausar antes de abrir o seletor. A escolha de idioma redesenha a janela na hora, sem interromper a sessão |
 
 ## Confirmação de pareamento
 
@@ -46,8 +47,9 @@ Design a follow-up high-fidelity interface board for PocketKey, a Portuguese And
 - **Visor do QR.** A câmera aparece em um painel arredondado, sem distorção, com a área do QR marcada em menta e as bordas escurecidas.
 - **Saída rápida do app.** O Android mantém a sessão por 30 segundos fora da tela, o suficiente para conferir uma mensagem ou trocar de app. Depois disso desconecta e avisa na tela inicial. Voltar na tela do teclado leva o app para segundo plano, sem encerrar a sessão de imediato.
 - **Validade do convite no Windows.** Abaixo do QR, **Vence em m:ss** conta o tempo restante. Nos últimos 30 segundos a contagem muda para âmbar.
-- **Bandeja do Windows.** Um clique abre a janela. O menu oferece **Pausar/Retomar**, **Remover celular** e **Sair**, e a dica da bandeja mostra o estado atual. Os menus seguem o tema escuro, exceto em alto contraste.
+- **Bandeja do Windows.** Um clique abre a janela. O menu oferece **Pausar/Retomar**, **Remover celular**, **Idioma (Language)** e **Sair**, e a dica da bandeja mostra o estado atual. Os menus seguem o tema escuro, exceto em alto contraste.
 - **Foco por teclado no Windows.** O anel de foco menta aparece só ao navegar pelo teclado. Na confirmação, o foco inicial fica em **Recusar** para evitar aprovar com Enter por engano.
+- **Idiomas.** Os textos ficam em tabelas por idioma, em `windows/Strings.cs` e `android/.../Strings.java`. O português é o texto de referência, e `tests/Test-Strings.ps1` confere se cada idioma tem as mesmas chaves e marcadores. O rótulo do seletor sempre traz "(Language)" para quem abriu o app numa língua que não lê. Em árabe, as duas plataformas espelham o layout, os ícones direcionais e os menus, mas mantêm da esquerda para a direita o código do convite, o código de confirmação e o endereço. No Windows, a fonte de um botão encolhe até 72% quando o texto não cabe, e os títulos encolhem do mesmo jeito. No Android, os textos quebram linha, e o layout continua usável com a fonte do sistema em 2x.
 - **Mensagens de problema.** Falhas de conexão, de câmera ou do pareamento salvo aparecem em tom de alerta na tela inicial, sempre com o texto explicando o que aconteceu.
 
 ## Telas verificadas

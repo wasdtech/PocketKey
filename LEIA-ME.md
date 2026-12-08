@@ -29,6 +29,10 @@ Se o PC mostrar mais de um endereço, selecione o endereço da rede em que o cel
 
 Gere o QR no Windows e clique em **Copiar código**. Transfira o código completo somente para o Android que vai parear. No celular, toque em **Colar código do convite**, cole o conteúdo e toque em **Conectar com este código**. Compare e confirme os quatro dígitos no PC como no pareamento pela câmera. O convite também vence em cinco minutos quando usado dessa forma.
 
+### Trocar o idioma
+
+Os dois apps estão em português (Brasil), inglês, espanhol, francês, alemão, chinês simplificado, hindi, árabe, russo e japonês. Na primeira abertura, cada app segue o idioma do sistema quando ele está nessa lista. Nos outros casos, abre em português. Para trocar, use **Idioma (Language)** na tela inicial do Android ou no botão **Atualizações** e no menu da bandeja do Windows. A troca vale na hora e fica salva no aparelho: no Android, nas preferências do app, e no Windows, em `%LOCALAPPDATA%\TecladoWiFi\language.txt`. Em árabe, as telas e os menus passam a ler da direita para a esquerda. Os códigos de convite e de confirmação continuam da esquerda para a direita.
+
 ### Remover no Windows
 
 Saia do PocketKey pela bandeja. Abra **Configurações → Aplicativos → Aplicativos instalados** (ou **Aplicativos e recursos** no Windows 10), procure **PocketKey** e selecione **Desinstalar**. Para revogar o celular antes de remover o app, use **Celular → Remover celular**. O pareamento fica guardado no perfil para uma possível reinstalação.

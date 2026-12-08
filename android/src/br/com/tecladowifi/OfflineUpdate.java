@@ -17,6 +17,7 @@ import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
+/** As mensagens de IOException são chaves das tabelas de Strings, traduzidas pela interface. */
 final class OfflineUpdate {
     private static final int MAX_PACKAGE = 40 * 1024 * 1024;
     private static final int MAX_INSTALLER = 32 * 1024 * 1024;
@@ -46,14 +47,14 @@ final class OfflineUpdate {
                 verifier.initVerify(key);
                 verifier.update(manifest);
                 if (!(key instanceof RSAPublicKey) || ((RSAPublicKey) key).getModulus().bitLength() != 3072 ||
-                        signature.length != 384 || !verifier.verify(signature)) throw new IOException("A assinatura do pacote não é válida.");
+                        signature.length != 384 || !verifier.verify(signature)) throw new IOException("UpdateInvalidSignature");
 
                 java.util.regex.Matcher fields = MANIFEST.matcher(new String(manifest, StandardCharsets.US_ASCII));
-                if (!fields.matches() || !"android".equals(fields.group(1))) throw new IOException("Este pacote não é para Android.");
+                if (!fields.matches() || !"android".equals(fields.group(1))) throw new IOException("UpdateNotForAndroid");
                 long code = Long.parseLong(fields.group(3));
-                if (code <= installed) throw new IOException("O pacote precisa ser mais novo que a versão instalada.");
+                if (code <= installed) throw new IOException("UpdateMustBeNewer");
                 int size = Integer.parseInt(fields.group(4));
-                if (size > MAX_INSTALLER) throw new IOException("O instalador excede o tamanho permitido.");
+                if (size > MAX_INSTALLER) throw new IOException("UpdateInstallerTooLarge");
                 requireEntry(zip, "installer.apk");
                 File staged = File.createTempFile("verified-", ".apk", directory);
                 boolean success = false;
@@ -61,14 +62,14 @@ final class OfflineUpdate {
                     MessageDigest sha = MessageDigest.getInstance("SHA-256");
                     try (FileOutputStream output = new FileOutputStream(staged)) { copy(zip, output, size, sha); }
                     if (staged.length() != size || !hex(sha.digest()).equals(fields.group(5)) || zip.getNextEntry() != null) {
-                        throw new IOException("O instalador foi alterado ou está incompleto.");
+                        throw new IOException("UpdateInstallerTampered");
                     }
                     success = true;
                     return new OfflineUpdate(fields.group(2), code, staged);
                 } finally { if (!success) staged.delete(); }
             }
         } catch (GeneralSecurityException error) {
-            throw new IOException("Não foi possível verificar a assinatura do pacote.", error);
+            throw new IOException("UpdateSignatureUnverifiable", error);
         } finally { archive.delete(); }
     }
 
@@ -80,7 +81,7 @@ final class OfflineUpdate {
 
     private static void requireEntry(ZipInputStream zip, String expected) throws IOException {
         ZipEntry entry = zip.getNextEntry();
-        if (entry == null || !expected.equals(entry.getName()) || entry.isDirectory()) throw new IOException("Formato de atualização inválido.");
+        if (entry == null || !expected.equals(entry.getName()) || entry.isDirectory()) throw new IOException("UpdateInvalidFormat");
     }
 
     private static void copy(InputStream input, OutputStream output, int maximum, MessageDigest sha) throws IOException {
@@ -88,7 +89,7 @@ final class OfflineUpdate {
         int total = 0;
         for (int count; (count = input.read(buffer)) != -1; ) {
             total += count;
-            if (total > maximum) throw new IOException("O conteúdo excede o tamanho permitido.");
+            if (total > maximum) throw new IOException("UpdateContentTooLarge");
             output.write(buffer, 0, count);
             if (sha != null) sha.update(buffer, 0, count);
         }

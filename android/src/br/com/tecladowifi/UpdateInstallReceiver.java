@@ -21,9 +21,9 @@ public final class UpdateInstallReceiver extends BroadcastReceiver {
                 } catch (RuntimeException unavailable) { }
             }
         }
-        String message = result == PackageInstaller.STATUS_SUCCESS ? "PocketKey atualizado."
-                : result == PackageInstaller.STATUS_FAILURE_ABORTED ? "Atualização cancelada."
-                : "O Android não concluiu a atualização.";
+        AppLanguage.load(context);
+        String message = Strings.get(result == PackageInstaller.STATUS_SUCCESS ? "Updated"
+                : result == PackageInstaller.STATUS_FAILURE_ABORTED ? "UpdateCancelled" : "AndroidDidNotFinish");
         Toast.makeText(context, message, Toast.LENGTH_LONG).show();
     }
 }
