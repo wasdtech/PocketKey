@@ -51,6 +51,7 @@ internal sealed class App : Form
     private readonly ContextMenuStrip updatesMenu = new ContextMenuStrip();
     private readonly NotifyIcon tray = new NotifyIcon();
     private readonly Icon pocketIcon = CreatePocketIcon();
+    private readonly Icon trayIcon;
     private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 170 };
     private readonly PairingStore store = new PairingStore(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TecladoWiFi"));
@@ -105,6 +106,7 @@ internal sealed class App : Form
         AutoScroll = true;
         MaximizeBox = false;
         Icon = pocketIcon;
+        trayIcon = new Icon(pocketIcon, SystemInformation.SmallIconSize);
         StartPosition = FormStartPosition.CenterScreen;
         bool contrast = SystemInformation.HighContrast;
         BackColor = contrast ? SystemColors.Window : Ink;
@@ -223,7 +225,8 @@ internal sealed class App : Form
             trayRemove.Enabled = store.HasPhone;
         };
         if (!contrast) menu.Renderer = phoneMenu.Renderer = updatesMenu.Renderer = new DarkMenuRenderer();
-        tray.Icon = pocketIcon;
+        // The tray asks for the small size explicitly so it never shrinks the 32 px image.
+        tray.Icon = trayIcon;
         tray.Text = AppName;
         // The tray tooltip mirrors the heading, so the state is visible without opening the window.
         heading.TextChanged += (sender, args) =>
@@ -279,6 +282,7 @@ internal sealed class App : Form
             Pause("");
             timer.Dispose();
             tray.Dispose();
+            trayIcon.Dispose();
             pocketIcon.Dispose();
             menu.Dispose();
             phoneMenu.Dispose();
@@ -480,6 +484,12 @@ internal sealed class App : Form
 
     private static Icon CreatePocketIcon()
     {
+        // The same multi-size icon is embedded as the Win32 icon of the exe (taskbar, Start menu, Alt+Tab)
+        // and as a managed resource, so the window and tray use crisp 16-48 px images instead of a scaled 32 px one.
+        using (var stream = typeof(App).Assembly.GetManifestResourceStream("TecladoWiFi.Icon.ico"))
+        {
+            if (stream != null) return new Icon(stream);
+        }
         using (var bitmap = new Bitmap(32, 32))
         using (var graphics = Graphics.FromImage(bitmap))
         using (var pen = new Pen(Mint, 2))

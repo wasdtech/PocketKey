@@ -39,8 +39,11 @@ if ($Target -ne 'Android') {
     @("[assembly: System.Reflection.AssemblyFileVersion(`"$msiVersion.0`")]", '[assembly: System.Reflection.AssemblyTitle("PocketKey")]') |
         Set-Content -LiteralPath $versionInfo -Encoding Ascii
     $appManifest = Join-Path $project 'windows/app.manifest'
+    $appIcon = Join-Path $project 'windows/pocketkey.ico'
+    Copy-Item -LiteralPath $appIcon -Destination $staging
     $appArguments = @('/nologo', '/target:winexe', '/codepage:65001', '/r:System.Security.dll', "/out:$app", "/r:$qrcoder",
-        '/r:System.IO.Compression.dll', "/resource:$updateCertificate,TecladoWiFi.UpdatePublic.cer", "/win32manifest:$appManifest", $versionInfo,
+        '/r:System.IO.Compression.dll', "/resource:$updateCertificate,TecladoWiFi.UpdatePublic.cer", "/resource:$appIcon,TecladoWiFi.Icon.ico",
+        "/win32icon:$appIcon", "/win32manifest:$appManifest", $versionInfo,
         (Join-Path $project 'windows/App.cs'), (Join-Path $project 'windows/Receiver.cs'),
         (Join-Path $project 'windows/Keyboard.cs'), (Join-Path $project 'windows/PairingStore.cs'),
         (Join-Path $project 'windows/OfflineUpdate.cs'), (Join-Path $project 'windows/WindowsUpdate.cs'))
@@ -54,7 +57,7 @@ if ($Target -ne 'Android') {
         '-d' "PayloadDir=$staging" '-intermediateFolder' (Join-Path $staging 'wix-intermediates') `
         '-o' $msi (Join-Path $project 'windows/Installer.wxs')
     $setup = Join-Path $staging 'PocketKey-Windows.exe'
-    $setupArguments = @('/nologo', '/target:winexe', '/codepage:65001', "/out:$setup",
+    $setupArguments = @('/nologo', '/target:winexe', '/codepage:65001', "/out:$setup", "/win32icon:$appIcon",
         "/resource:$msi,PocketKey-Windows.msi", (Join-Path $project 'windows/Setup.cs'))
     Invoke-BuildTool $compiler @setupArguments
 }
