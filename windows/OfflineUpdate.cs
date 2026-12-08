@@ -18,11 +18,11 @@ internal sealed class OfflineUpdate
     {
         using (var input = File.OpenRead(package))
         {
-            if (input.Length > MaximumPackage) throw Invalid("O arquivo de atualização excede o limite.");
+            if (input.Length > MaximumPackage) throw Invalid("UpdatePackageTooLarge");
             using (var zip = new ZipArchive(input, ZipArchiveMode.Read))
             {
                 if (zip.Entries.Count != 3 || zip.Entries[0].FullName != "manifest.txt" ||
-                    zip.Entries[1].FullName != "manifest.sig") throw Invalid("Formato de atualização inválido.");
+                    zip.Entries[1].FullName != "manifest.sig") throw Invalid("UpdateInvalidFormat");
                 byte[] manifest = ReadSmall(zip.Entries[0], 2048);
                 byte[] signature = ReadSmall(zip.Entries[1], 384);
                 using (var certificate = new X509Certificate2(publicCertificate))
@@ -30,19 +30,19 @@ internal sealed class OfflineUpdate
                 {
                     if (rsa == null || rsa.KeySize != 3072 || signature.Length != 384 ||
                         !rsa.VerifyData(manifest, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1))
-                        throw Invalid("A assinatura do pacote não é válida.");
+                        throw Invalid("UpdateInvalidSignature");
                 }
 
                 var fields = Regex.Match(Encoding.ASCII.GetString(manifest),
                     @"\Aformat=1\nproduct=tecladowifi\nplatform=(windows|android)\nversion=([0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,5})\ncode=([1-9][0-9]{0,8})\nsize=([1-9][0-9]{0,7})\nsha256=([0-9a-f]{64})\n\z");
-                if (!fields.Success || fields.Groups[1].Value != "windows") throw Invalid("Este pacote não é para Windows.");
+                if (!fields.Success || fields.Groups[1].Value != "windows") throw Invalid("UpdateNotForWindows");
                 var version = new Version(fields.Groups[2].Value);
                 if (version <= new Version(installed.Major, installed.Minor, Math.Max(0, installed.Build)))
-                    throw Invalid("O pacote precisa ser mais novo que a versão instalada.");
+                    throw Invalid("UpdateMustBeNewer");
                 int size = int.Parse(fields.Groups[4].Value, CultureInfo.InvariantCulture);
                 var payload = zip.Entries[2];
                 if (payload.FullName != "installer.msi" || payload.Length != size || size > MaximumInstaller)
-                    throw Invalid("O tamanho ou o tipo do instalador não confere.");
+                    throw Invalid("UpdateInstallerMismatch");
 
                 Directory.CreateDirectory(directory);
                 string output = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".msi");
@@ -56,7 +56,7 @@ internal sealed class OfflineUpdate
                     {
                         string actual = BitConverter.ToString(sha.ComputeHash(file)).Replace("-", "").ToLowerInvariant();
                         if (file.Length != size || actual != fields.Groups[5].Value)
-                            throw Invalid("O instalador foi alterado ou está incompleto.");
+                            throw Invalid("UpdateInstallerTampered");
                     }
                     return new OfflineUpdate { Version = version, Installer = output };
                 }
@@ -67,7 +67,7 @@ internal sealed class OfflineUpdate
 
     private static byte[] ReadSmall(ZipArchiveEntry entry, int maximum)
     {
-        if (entry.Length <= 0 || entry.Length > maximum) throw Invalid("Metadados de atualização inválidos.");
+        if (entry.Length <= 0 || entry.Length > maximum) throw Invalid("UpdateInvalidMetadata");
         using (var source = entry.Open())
         using (var result = new MemoryStream())
         {
@@ -83,10 +83,11 @@ internal sealed class OfflineUpdate
         for (int count; (count = input.Read(buffer, 0, buffer.Length)) > 0;)
         {
             total += count;
-            if (total > maximum) throw Invalid("O conteúdo excede o tamanho permitido.");
+            if (total > maximum) throw Invalid("UpdateContentTooLarge");
             output.Write(buffer, 0, count);
         }
     }
 
+    // A mensagem é a chave do texto nas tabelas de Strings, traduzida pela interface.
     private static InvalidDataException Invalid(string message) { return new InvalidDataException(message); }
 }

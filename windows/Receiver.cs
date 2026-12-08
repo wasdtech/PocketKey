@@ -101,6 +101,7 @@ internal sealed class Receiver : IDisposable
         return addresses.ToArray();
     }
 
+    /// <param name="status">Recebe a chave da mensagem nas tabelas de Strings; a interface mostra no idioma escolhido.</param>
     /// <param name="failed">Chamado se o laço parar sem Dispose, para a UI não continuar dizendo que espera conexão.</param>
     internal void Run(Action<string> status, Func<byte, string, bool> type, Func<string, bool> approve, Action failed = null)
     {
@@ -127,7 +128,7 @@ internal sealed class Receiver : IDisposable
                             if (!Authorize(client, request, approve)) { stream.WriteByte(0); continue; }
                             stream.WriteByte(1);
                             paired = true;
-                            status("Celular conectado. Abra um campo de texto no PC.");
+                            status("ReceiverConnected");
                             while (true)
                             {
                                 var frame = BeforeDeadline(client, FrameTimeoutMs, () => ReadFrame(stream, request.SupportsShortcuts));
@@ -149,11 +150,11 @@ internal sealed class Receiver : IDisposable
                     catch (SocketException) { }
                     catch (DecoderFallbackException) { }
                     catch (ObjectDisposedException) { }
-                    catch (UnauthorizedAccessException) { status("Não foi possível acessar o pareamento salvo."); }
-                    catch (CryptographicException) { status("Não foi possível acessar o pareamento salvo."); }
+                    catch (UnauthorizedAccessException) { status("ReceiverPairingUnavailable"); }
+                    catch (CryptographicException) { status("ReceiverPairingUnavailable"); }
                     catch (System.ComponentModel.Win32Exception)
                     {
-                        status("Falha ao abrir a sessão segura. Gere outro QR code e tente novamente.");
+                        status("ReceiverSecureSessionFailed");
                     }
                     catch (Exception error)
                     {
@@ -163,7 +164,7 @@ internal sealed class Receiver : IDisposable
                     finally
                     {
                         lock (gate) active = null;
-                        if (paired) status("Celular desconectado. Reconecte pelo Android.");
+                        if (paired) status("ReceiverDisconnected");
                     }
                 }
             }

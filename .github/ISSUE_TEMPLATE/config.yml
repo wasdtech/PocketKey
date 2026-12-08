@@ -3,3 +3,6 @@ contact_links:
   - name: Guia de uso
     url: https://github.com/wasdtech/PocketKey/blob/main/LEIA-ME.md
     about: Instalação, pareamento, atualizações e remoção.
+  - name: User guide (English)
+    url: https://github.com/wasdtech/PocketKey/blob/main/GUIDE.md
+    about: Installation, pairing, updates and removal.

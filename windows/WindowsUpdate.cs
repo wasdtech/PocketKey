@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 
+// As mensagens de InvalidDataException são chaves das tabelas de Strings, traduzidas pela interface.
 internal static class WindowsUpdate
 {
     private const string ReleaseRoot = "https://github.com/wasdtech/PocketKey/releases/";
@@ -19,13 +20,13 @@ internal static class WindowsUpdate
         using (var response = request.GetResponse())
         using (var stream = response.GetResponseStream())
         {
-            if (response.ResponseUri.Scheme != "https") throw new InvalidDataException("Download inseguro.");
+            if (response.ResponseUri.Scheme != "https") throw new InvalidDataException("UpdateInsecureDownload");
             byte[] buffer = new byte[8192];
             int count;
             while ((count = stream.Read(buffer, 0, buffer.Length)) > 0)
             {
                 limit -= count;
-                if (limit < 0) throw new InvalidDataException("Arquivo excede o tamanho permitido.");
+                if (limit < 0) throw new InvalidDataException("UpdateDownloadTooLarge");
                 target.Write(buffer, 0, count);
             }
         }
@@ -38,7 +39,7 @@ internal static class WindowsUpdate
             Download(ReleaseRoot + "latest/download/version.txt", data, 64);
             string value = Encoding.ASCII.GetString(data.ToArray()).Trim();
             if (!System.Text.RegularExpressions.Regex.IsMatch(value, @"^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,5}$"))
-                throw new InvalidDataException("Versão publicada inválida.");
+                throw new InvalidDataException("UpdateInvalidPublishedVersion");
             return new Version(value);
         }
     }
@@ -53,7 +54,7 @@ internal static class WindowsUpdate
             var update = Verify(temp);
             if (update.Version == version) return update;
             File.Delete(update.Installer);
-            throw new InvalidDataException("A versão assinada difere da versão anunciada.");
+            throw new InvalidDataException("UpdateVersionMismatch");
         }
         finally { File.Delete(temp); }
     }
@@ -114,7 +115,7 @@ internal static class WindowsUpdate
         {
             if (ReadProperty(database, "UpgradeCode") != ProductUpgradeCode ||
                 ReadProperty(database, "ProductVersion") != update.Version.ToString(3))
-                throw new InvalidDataException("O MSI não corresponde ao produto ou à versão assinada.");
+                throw new InvalidDataException("UpdateMsiMismatch");
         }
         finally { MsiCloseHandle(database); }
     }
@@ -142,7 +143,7 @@ internal static class WindowsUpdate
 
     private static void Ensure(uint result)
     {
-        if (result != 0) throw new InvalidDataException("O arquivo não é um instalador MSI válido para atualização.");
+        if (result != 0) throw new InvalidDataException("UpdateInvalidMsi");
     }
 
     [DllImport("msi.dll", CharSet = CharSet.Unicode)] private static extern uint MsiOpenDatabase(string path, IntPtr persist, out uint database);

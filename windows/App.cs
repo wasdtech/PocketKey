@@ -48,6 +48,7 @@ internal sealed class App : Form
     private readonly PocketButton updates = new PocketButton();
     private readonly ContextMenuStrip phoneMenu = new ContextMenuStrip();
     private readonly ContextMenuStrip updatesMenu = new ContextMenuStrip();
+    private ContextMenuStrip trayMenu;
     private readonly NotifyIcon tray = new NotifyIcon();
     private readonly Icon pocketIcon = CreatePocketIcon();
     private readonly Icon trayIcon;
@@ -69,10 +70,21 @@ internal sealed class App : Form
     private IntPtr approvalReturnWindow;
     private uint approvalReturnProcess;
     private bool approvalWindowWasVisible;
+    // Textos guardados como chaves: a troca de idioma redesenha a tela inteira sem perder o estado.
+    private readonly System.Collections.Generic.Dictionary<object, string> labels = new System.Collections.Generic.Dictionary<object, string>();
+    private readonly System.Collections.Generic.List<ToolStripMenuItem> languageMenus = new System.Collections.Generic.List<ToolStripMenuItem>();
+    private readonly System.Collections.Generic.List<Tuple<string, object[]>> statusParts = new System.Collections.Generic.List<Tuple<string, object[]>>();
+    private string headingKey = "HeadingPc";
+    private bool stopPaused;
+    private ToolStripItem trayPause;
+    private ToolStripItem versionItem;
+    private string approvalCodeValue;
+    private bool approvalReplaces;
 
     [STAThread]
     private static void Main()
     {
+        Strings.Load();
         // Um erro inesperado vira uma mensagem curta em vez do diálogo de stack trace ou de um fechamento mudo.
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (sender, args) => ReportFatal(args.Exception, false);
@@ -93,14 +105,23 @@ internal sealed class App : Form
                         try { WindowsUpdate.Launch(app.approvedInstaller); }
                         catch (Exception)
                         {
-                            MessageBox.Show("Não foi possível abrir o Windows Installer. Abra o PocketKey e importe novamente.",
-                                AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                            MessageBox.Show(Strings.T("InstallerLaunchFailed"), AppName, MessageBoxButtons.OK, MessageBoxIcon.Error,
+                                MessageBoxDefaultButton.Button1, Strings.RightToLeft ? RtlBox : 0);
                         }
                     }
                 }
             }
-            else MessageBox.Show("O PocketKey já está aberto. Clique no ícone dele perto do relógio (pode estar escondido em ^).", AppName);
+            else MessageBox.Show(Strings.T("AppAlreadyOpen"), AppName, MessageBoxButtons.OK, MessageBoxIcon.None,
+                MessageBoxDefaultButton.Button1, Strings.RightToLeft ? RtlBox : 0);
         }
+    }
+
+    private const MessageBoxOptions RtlBox = MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign;
+
+    /// <summary>Diálogo de confirmação ou aviso no idioma atual, espelhado no árabe.</summary>
+    private DialogResult Ask(string text, MessageBoxButtons buttons = MessageBoxButtons.OK, MessageBoxIcon icon = MessageBoxIcon.None)
+    {
+        return MessageBox.Show(this, text, Text, buttons, icon, MessageBoxDefaultButton.Button1, Strings.RightToLeft ? RtlBox : 0);
     }
 
     private static void ReportFatal(Exception error, bool terminating)
@@ -112,9 +133,8 @@ internal sealed class App : Form
             File.AppendAllText(Path.Combine(folder, "erros.log"), DateTime.Now.ToString("s") + " " + error + Environment.NewLine);
         }
         catch (Exception) { }
-        MessageBox.Show(terminating ? "O PocketKey encontrou um erro e vai fechar. Abra-o de novo pelo menu Iniciar."
-            : "O PocketKey encontrou um erro inesperado. Se algo parar de funcionar, feche e abra o app de novo.",
-            AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
+        MessageBox.Show(Strings.T(terminating ? "FatalClosing" : "FatalContinue"), AppName, MessageBoxButtons.OK, MessageBoxIcon.Error,
+            MessageBoxDefaultButton.Button1, Strings.RightToLeft ? RtlBox : 0);
     }
 
     private App()
@@ -133,10 +153,9 @@ internal sealed class App : Form
         BackColor = contrast ? SystemColors.Window : Ink;
         ForeColor = contrast ? SystemColors.WindowText : TextColor;
         Font = new Font("Segoe UI", 10);
-        heading.Text = "Conexão do PC";
         heading.Font = new Font("Segoe UI", 21, FontStyle.Bold);
-        approvalHeading.Text = "Confirme o pareamento";
         approvalHeading.Font = heading.Font;
+        labels[approvalHeading] = "HeadingApproval";
         approvalHeading.TextAlign = ContentAlignment.MiddleCenter;
         deviceMark.Paint += (sender, args) => DrawDevices(args.Graphics);
         footerLine.BackColor = contrast ? SystemColors.WindowText : Raised;
@@ -149,14 +168,21 @@ internal sealed class App : Form
         brand.Padding = new Padding(0);
         brand.Paint += (sender, args) => {
             args.Graphics.Clear(brand.BackColor);
-            DrawKeyboardMark(args.Graphics, new RectangleF(Pixel(1), (brand.Height - Pixel(24)) / 2f, Pixel(34), Pixel(24)), brand.ForeColor);
-            TextRenderer.DrawText(args.Graphics, brand.Text, brand.Font, new Rectangle(Pixel(46),0,brand.Width-Pixel(46),brand.Height),
-                brand.ForeColor, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+            // No árabe a marca abre a linha pela direita, como o resto da tela espelhada.
+            bool rtl = Strings.RightToLeft;
+            float markX = rtl ? brand.Width - Pixel(35) : Pixel(1);
+            DrawKeyboardMark(args.Graphics, new RectangleF(markX, (brand.Height - Pixel(24)) / 2f, Pixel(34), Pixel(24)), brand.ForeColor);
+            var wordmark = rtl ? new Rectangle(0, 0, brand.Width - Pixel(46), brand.Height)
+                : new Rectangle(Pixel(46), 0, brand.Width - Pixel(46), brand.Height);
+            TextRenderer.DrawText(args.Graphics, brand.Text, brand.Font, wordmark,
+                brand.ForeColor, TextFormatFlags.VerticalCenter | (rtl ? TextFormatFlags.Right : TextFormatFlags.Left));
         };
         network.Font = new Font("Segoe UI", 13);
         network.ItemHeight = Pixel(32);
         heading.TextAlign = ContentAlignment.MiddleCenter;
-        networkLabel.Text = "Rede local";
+        labels[networkLabel] = "NetworkLabel";
+        // Endereços IP são lidos da esquerda para a direita, e a seta pintada à mão fica sempre à direita.
+        network.RightToLeft = RightToLeft.No;
         if (!contrast)
         {
             status.ForeColor = Muted;
@@ -168,23 +194,22 @@ internal sealed class App : Form
             network.DrawItem += DrawNetworkItem;
         }
         network.DropDownStyle = ComboBoxStyle.DropDownList;
-        network.AccessibleName = "Endereço do PC na rede";
         // Picking another address restarts the receiver there right away instead of leaving it paused.
         network.SelectionChangeCommitted += (sender, args) =>
         {
             var chosen = network.SelectedItem;
-            Pause("");
+            Pause(null);
             network.SelectedItem = chosen;
             StartReceiver();
         };
-        Configure(start, "Gerar QR code", ShowInvitation, true);
+        Configure(start, "GenerateQr", ShowInvitation, true);
         start.Enabled = false;
         qrCard.BackColor = SystemColors.Window;
-        qrTitle.Text = "Parear celular";
+        labels[qrTitle] = "PairPhone";
         qrTitle.ForeColor = SystemColors.WindowText;
         qrTitle.Font = new Font("Segoe UI", 15, FontStyle.Bold);
         qrTitle.TextAlign = ContentAlignment.MiddleCenter;
-        qrEmpty.Text = "Nenhum convite ativo";
+        labels[qrEmpty] = "NoInvitation";
         qrEmpty.ForeColor = SystemColors.GrayText;
         qrEmpty.TextAlign = ContentAlignment.MiddleCenter;
         // Countdown under the QR, so nobody scans an invitation that is about to expire.
@@ -194,58 +219,67 @@ internal sealed class App : Form
         qrCard.Controls.AddRange(new Control[] { qrTitle, qr, qrEmpty, qrExpiry });
         qr.Visible = false;
         qr.SizeMode = PictureBoxSizeMode.CenterImage;
-        qr.AccessibleName = "QR code de pareamento";
         qr.SizeChanged += (sender, args) => RenderInvitation();
-        Configure(copyInvitation, "Copiar código", CopyInvitation);
-        Configure(cancelInvitation, "Cancelar convite", CancelInvitation);
+        Configure(copyInvitation, "CopyCode", CopyInvitation, false, "\uE77F");
+        Configure(cancelInvitation, "CancelInvitation", CancelInvitation);
         if (!contrast) cancelInvitation.Font = new Font("Segoe UI", 11);
         copyInvitation.Enabled = cancelInvitation.Enabled = false;
-        Configure(stop, "Pausar", TogglePause);
-        Configure(remove, "Celular", () => phoneMenu.Show(remove, new Point(0, remove.Height)));
-        Configure(updates, "Atualizações", () => updatesMenu.Show(updates, new Point(0, updates.Height)));
+        Configure(stop, "Pause", TogglePause, false, "\uE769");
+        Configure(remove, "Phone", () => ShowMenu(phoneMenu, remove), false, "\uE8EA");
+        Configure(updates, "Updates", () => ShowMenu(updatesMenu, updates), false, "\uE713");
         approvalText.TextAlign = ContentAlignment.MiddleCenter;
         approvalText.Font = new Font("Segoe UI", 11);
         approvalCode.Font = new Font("Segoe UI", 44, FontStyle.Bold);
         approvalCode.TextAlign = ContentAlignment.MiddleCenter;
         approvalCode.BackColor = contrast ? SystemColors.Control : Surface;
         if (!contrast) approvalCode.Paint += (sender, args) => PaintApprovalCode(args.Graphics);
-        Configure(approve, "Confirmar código", () => ResolveApproval(true, true), true);
-        Configure(decline, "Recusar", () => ResolveApproval(false, true));
+        Configure(approve, "ConfirmCode", () => ResolveApproval(true, true), true);
+        Configure(decline, "Decline", () => ResolveApproval(false, true));
         Controls.AddRange(new Control[] { heading, status, networkLabel, network, start, copyInvitation, cancelInvitation,
             qrCard, brand, columnLine, approvalHeading, deviceMark, footerLine, approvalText, approvalCode, approve, decline, stop, remove, updates });
         foreach (Control control in Controls)
             if (!contrast && (control is Button || control == qrCard))
                 control.SizeChanged += RoundCorners;
         ClientSizeChanged += (sender, args) => ArrangeControls();
-        ArrangeControls();
-        ShowApproval(false);
-        var menuInvite = phoneMenu.Items.Add("Gerar QR code", null, (sender, args) => ShowInvitation());
-        var menuCancel = phoneMenu.Items.Add("Cancelar convite", null, (sender, args) => CancelInvitation());
-        var menuForget = phoneMenu.Items.Add("Remover celular", null, (sender, args) => RemovePhone());
+        var menuInvite = AddMenuItem(phoneMenu, "GenerateQr", ShowInvitation);
+        var menuCancel = AddMenuItem(phoneMenu, "CancelInvitation", CancelInvitation);
+        var menuForget = AddMenuItem(phoneMenu, "RemovePhone", RemovePhone);
         phoneMenu.Opening += (sender, args) =>
         {
             menuInvite.Enabled = start.Enabled && approval == null;
             menuForget.Enabled = store.HasPhone;
             menuCancel.Enabled = invitationCode != null && approval == null;
         };
-        var menuImport = updatesMenu.Items.Add("Importar arquivo", null, (sender, args) => ImportUpdate());
-        var menuCheck = updatesMenu.Items.Add("Verificar atualizações", null, (sender, args) => CheckUpdates());
+        var menuImport = AddMenuItem(updatesMenu, "ImportFile", () => ImportUpdate());
+        var menuCheck = AddMenuItem(updatesMenu, "CheckUpdates", CheckUpdates);
         updatesMenu.Opening += (sender, args) => menuCheck.Enabled = menuImport.Enabled = !checkingUpdate && approval == null;
-        updatesMenu.Items.Add("Versão " + WindowsUpdate.InstalledVersion.ToString(3)).Enabled = false;
+        // O botão Atualizações tem o ícone de engrenagem: o idioma fica junto, além do menu da bandeja.
+        updatesMenu.Items.Add(LanguageMenu());
+        versionItem = updatesMenu.Items.Add("");
+        versionItem.Enabled = false;
 
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Abrir", null, (sender, args) => OpenWindow());
-        var trayPause = menu.Items.Add("Pausar", null, (sender, args) => TogglePause());
-        var trayRemove = menu.Items.Add("Remover celular", null, (sender, args) => RemovePhone());
-        menu.Items.Add("Importar arquivo de atualização", null, (sender, args) => ImportUpdate());
+        AddMenuItem(menu, "Open", OpenWindow);
+        trayPause = AddMenuItem(menu, "Pause", TogglePause);
+        var trayRemove = AddMenuItem(menu, "RemovePhone", RemovePhone);
+        AddMenuItem(menu, "ImportUpdateFile", () => ImportUpdate());
+        menu.Items.Add(LanguageMenu());
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Sair", null, (sender, args) => { exiting = true; Close(); });
+        AddMenuItem(menu, "Exit", () => { exiting = true; Close(); });
         menu.Opening += (sender, args) =>
         {
-            trayPause.Text = receiver == null ? "Retomar" : "Pausar";
+            labels[trayPause] = receiver == null ? "Resume" : "Pause";
+            trayPause.Text = Strings.T(labels[trayPause]);
             trayRemove.Enabled = store.HasPhone;
         };
-        if (!contrast) menu.Renderer = phoneMenu.Renderer = updatesMenu.Renderer = new DarkMenuRenderer();
+        trayMenu = menu;
+        if (!contrast)
+        {
+            menu.Renderer = phoneMenu.Renderer = updatesMenu.Renderer = new DarkMenuRenderer();
+            foreach (var item in languageMenus) item.DropDown.Renderer = menu.Renderer;
+        }
+        ApplyLanguage();
+        ShowApproval(false);
         // The tray asks for the small size explicitly so it never shrinks the 32 px image.
         tray.Icon = trayIcon;
         tray.Text = AppName;
@@ -272,7 +306,7 @@ internal sealed class App : Form
             if (approval != null) ResolveApproval(false);
             if (qr.Image == null) return;
             SetQr(null);
-            status.Text = "O QR code expirou. Gere um novo para parear.";
+            SetStatus("QrExpired");
         };
         KeyPreview = true;
         KeyDown += (sender, args) =>
@@ -293,7 +327,7 @@ internal sealed class App : Form
                 if (!trayHintShown)
                 {
                     trayHintShown = true;
-                    tray.ShowBalloonTip(5000, AppName, "O PocketKey continua ativo perto do relógio. Clique no ícone para abrir (ele pode estar escondido em ^).", ToolTipIcon.Info);
+                    tray.ShowBalloonTip(5000, AppName, Strings.T("TrayHint"), ToolTipIcon.Info);
                 }
             }
         };
@@ -301,7 +335,7 @@ internal sealed class App : Form
         {
             SystemEvents.SessionSwitch -= OnSessionSwitch;
             NetworkChange.NetworkAddressChanged -= OnNetworkChanged;
-            Pause("");
+            Pause(null);
             timer.Dispose();
             tray.Dispose();
             trayIcon.Dispose();
@@ -314,9 +348,10 @@ internal sealed class App : Form
         NetworkChange.NetworkAddressChanged += OnNetworkChanged;
     }
 
-    private static void Configure(Button button, string text, Action action, bool primary = false)
+    private void Configure(PocketButton button, string key, Action action, bool primary = false, string symbol = null)
     {
-        button.Text = text;
+        labels[button] = key;
+        button.Symbol = symbol;
         if (SystemInformation.HighContrast) button.UseVisualStyleBackColor = true;
         else
         {
@@ -328,16 +363,153 @@ internal sealed class App : Form
             button.FlatAppearance.BorderColor = Border;
             button.FlatAppearance.BorderSize = primary ? 0 : 1;
             button.Font = new Font("Segoe UI", primary ? 14 : 12, primary ? FontStyle.Bold : FontStyle.Regular);
-            switch (text)
-            {
-                case "Copiar código": button.Tag = "\uE77F"; break;
-                case "Pausar": button.Tag = "\uE769"; break;
-                case "Celular": button.Tag = "\uE8EA"; break;
-                case "Atualizações": button.Tag = "\uE713"; break;
-            }
             button.Paint += PaintButton;
         }
         button.Click += (sender, args) => action();
+    }
+
+    private ToolStripItem AddMenuItem(ContextMenuStrip menu, string key, Action action)
+    {
+        var item = menu.Items.Add(Strings.T(key), null, (sender, args) => action());
+        labels[item] = key;
+        return item;
+    }
+
+    /// <summary>Submenu com os idiomas, cada um escrito na própria língua, para achar o seu mesmo sem entender o atual.</summary>
+    private ToolStripMenuItem LanguageMenu()
+    {
+        var parent = new ToolStripMenuItem();
+        foreach (var language in Strings.All)
+        {
+            var choice = new ToolStripMenuItem(language.NativeName) { Tag = language.Code };
+            choice.Click += (sender, args) => ChangeLanguage((string)((ToolStripItem)sender).Tag);
+            parent.DropDownItems.Add(choice);
+        }
+        languageMenus.Add(parent);
+        return parent;
+    }
+
+    private void ChangeLanguage(string code)
+    {
+        if (code == Strings.Code) return;
+        bool saved = Strings.Save(code);
+        ApplyLanguage();
+        if (!saved) AppendStatus("LanguageSaveFailed");
+    }
+
+    private void ShowMenu(ContextMenuStrip menu, Control anchor)
+    {
+        // Espelhado, o menu abre alinhado à borda direita do botão e cresce para a esquerda.
+        if (Strings.RightToLeft) menu.Show(anchor, new Point(anchor.Width, anchor.Height), ToolStripDropDownDirection.BelowLeft);
+        else menu.Show(anchor, new Point(0, anchor.Height));
+    }
+
+    /// <summary>Aplica o idioma atual a todos os textos e espelha a janela e os menus quando o idioma é da direita para a esquerda.</summary>
+    private void ApplyLanguage()
+    {
+        bool rtl = Strings.RightToLeft;
+        var direction = rtl ? RightToLeft.Yes : RightToLeft.No;
+        if (RightToLeft != direction) RightToLeft = direction;
+        if (RightToLeftLayout != rtl) RightToLeftLayout = rtl;
+        foreach (var strip in new ToolStrip[] { phoneMenu, updatesMenu, trayMenu })
+            if (strip != null) strip.RightToLeft = direction;
+        foreach (var pair in labels)
+        {
+            var control = pair.Key as Control;
+            if (control != null) control.Text = Strings.T(pair.Value);
+            var item = pair.Key as ToolStripItem;
+            if (item != null) item.Text = Strings.T(pair.Value);
+        }
+        SetStopPaused(stopPaused);
+        string languageLabel = Strings.T("Language");
+        // Quem caiu num idioma que não lê ainda encontra o menu pelo nome em inglês.
+        if (Strings.Code != "en") languageLabel += " (Language)";
+        foreach (var parent in languageMenus)
+        {
+            parent.Text = languageLabel;
+            foreach (ToolStripMenuItem choice in parent.DropDownItems) choice.Checked = (string)choice.Tag == Strings.Code;
+        }
+        if (versionItem != null) versionItem.Text = Strings.T("VersionNumber", WindowsUpdate.InstalledVersion.ToString(3));
+        network.AccessibleName = Strings.T("NetworkAccessible");
+        qr.AccessibleName = Strings.T("QrAccessible");
+        heading.Text = Strings.T(headingKey);
+        RenderStatus();
+        RenderApprovalText();
+        shownSeconds = -1;
+        UpdateExpiry();
+        brand.Invalidate();
+        ArrangeControls();
+    }
+
+    private void SetHeading(string key)
+    {
+        headingKey = key;
+        heading.Text = Strings.T(key);
+    }
+
+    /// <summary>Mostra uma mensagem pela chave; null limpa a linha.</summary>
+    private void SetStatus(string key, params object[] values)
+    {
+        statusParts.Clear();
+        if (key != null) statusParts.Add(Tuple.Create(key, values));
+        RenderStatus();
+    }
+
+    private void AppendStatus(string key)
+    {
+        statusParts.Add(Tuple.Create(key, new object[0]));
+        RenderStatus();
+    }
+
+    private void RestoreStatus(Tuple<string, object[]>[] parts)
+    {
+        statusParts.Clear();
+        statusParts.AddRange(parts);
+        RenderStatus();
+    }
+
+    private void RenderStatus()
+    {
+        var text = new System.Text.StringBuilder();
+        foreach (var part in statusParts)
+        {
+            if (text.Length > 0) text.Append(' ');
+            text.Append(part.Item2.Length == 0 ? Strings.T(part.Item1) : Strings.T(part.Item1, part.Item2));
+        }
+        status.Text = text.ToString();
+    }
+
+    private void SetStopPaused(bool paused)
+    {
+        stopPaused = paused;
+        labels[stop] = paused ? "Resume" : "Pause";
+        stop.Text = Strings.T(labels[stop]);
+        stop.Symbol = paused ? "\uE768" : "\uE769";
+        stop.Invalidate();
+    }
+
+    private void RenderApprovalText()
+    {
+        if (approvalCodeValue == null) return;
+        approvalText.Text = Strings.T(approvalReplaces ? "ApprovalReplace" : "ApprovalFirst");
+        string spoken = Strings.T("ConfirmationSpoken", string.Join(" ", approvalCodeValue.ToCharArray()));
+        approvalCode.AccessibleName = spoken;
+        // O foco vai para Recusar; a descrição faz o Narrador ler o código junto com o botão.
+        approve.AccessibleDescription = decline.AccessibleDescription = Strings.T("ConfirmationDescription", spoken);
+    }
+
+    /// <summary>Reduz a fonte de um título até ele caber numa linha, para os idiomas de palavras longas.</summary>
+    private static void FitHeading(Label label, float size)
+    {
+        if (label.Width <= 0 || string.IsNullOrEmpty(label.Text)) return;
+        float fitted = size;
+        while (fitted > 12)
+        {
+            using (var probe = new Font(label.Font.FontFamily, fitted, label.Font.Style))
+                if (TextRenderer.MeasureText(label.Text, probe).Width <= label.Width) break;
+            fitted -= 1;
+        }
+        if (Math.Abs(label.Font.Size - fitted) > 0.1f) label.Font = new Font(label.Font.FontFamily, fitted, label.Font.Style);
     }
 
     private int Pixel(int logical) { return (int)Math.Round(logical * DeviceDpi / 96.0); }
@@ -369,27 +541,43 @@ internal sealed class App : Form
             args.Graphics.DrawPath(pen, path);
         }
         Rectangle label = button.ClientRectangle;
-        string symbol = button.Tag as string;
-        if (symbol != null)
+        var pocket = button as PocketButton;
+        string symbol = pocket != null ? pocket.Symbol : null;
+        bool rtl = button.RightToLeft == RightToLeft.Yes;
+        var direction = rtl ? TextFormatFlags.RightToLeft : TextFormatFlags.Default;
+        // R\u00F3tulos longos (alem\u00E3o, franc\u00EAs, russo) encolhem a fonte at\u00E9 caber, em vez de virar retic\u00EAncias.
+        Font font = button.Font;
+        int room = label.Width - (int)(16 * args.Graphics.DpiX / 96);
+        while (font.Size > button.Font.Size * 0.72f && TextRenderer.MeasureText(args.Graphics, button.Text, font).Width > room)
         {
-            if (button.Text == "Retomar") symbol = "\uE768";
-            using (var iconFont = new Font("Segoe MDL2 Assets", button.Font.Size + 1))
+            var smaller = new Font(font.FontFamily, font.Size - 0.5f, font.Style);
+            if (font != button.Font) font.Dispose();
+            font = smaller;
+        }
+        try
+        {
+            if (symbol != null)
             {
-                int size = TextRenderer.MeasureText(args.Graphics, symbol, iconFont).Width;
-                int textWidth = TextRenderer.MeasureText(args.Graphics, button.Text, button.Font).Width;
-                int margin = (label.Width - textWidth - size) / 2;
-                if (margin >= 3)
+                using (var iconFont = new Font("Segoe MDL2 Assets", button.Font.Size + 1))
                 {
-                    TextRenderer.DrawText(args.Graphics, symbol, iconFont, new Rectangle(margin, 0, size, height), button.Enabled ? button.ForeColor : Muted,
-                        TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
-                    label = new Rectangle(margin + size, 0, textWidth, height);
+                    int size = TextRenderer.MeasureText(args.Graphics, symbol, iconFont).Width;
+                    int textWidth = TextRenderer.MeasureText(args.Graphics, button.Text, font).Width;
+                    int margin = (label.Width - textWidth - size) / 2;
+                    if (margin >= 3)
+                    {
+                        // O \u00EDcone acompanha o in\u00EDcio da leitura: \u00E0 esquerda, ou \u00E0 direita no \u00E1rabe.
+                        int iconX = rtl ? margin + textWidth : margin;
+                        TextRenderer.DrawText(args.Graphics, symbol, iconFont, new Rectangle(iconX, 0, size, height), button.Enabled ? button.ForeColor : Muted,
+                            TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
+                        label = new Rectangle(rtl ? margin : margin + size, 0, textWidth, height);
+                    }
                 }
             }
+            TextRenderer.DrawText(args.Graphics, button.Text, font, label,
+                button.Enabled ? button.ForeColor : Muted,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | direction);
         }
-        TextRenderer.DrawText(args.Graphics, button.Text, button.Font, label,
-            button.Enabled ? button.ForeColor : Muted,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-        var pocket = button as PocketButton;
+        finally { if (font != button.Font) font.Dispose(); }
         if (pocket != null && pocket.KeyboardCues)
         {
             // Keyboard focus gets a visible 2 px ring instead of the classic dotted rectangle, and only for keyboard users.
@@ -562,13 +750,15 @@ internal sealed class App : Form
             Place(deviceMark, 24, showingApproval ? 22 : 10, showingApproval ? full : column, 46);
             deviceMark.Visible = wide || showingApproval;
             Place(heading, 24, 8 + bodyTop, column, 44);
-            Place(status, 24, 53 + bodyTop, column, 42);
-            Place(networkLabel, 24, 150, column, 24);
-            Place(network, 24, 176, column, 34);
-            Place(start, 24, 222, column, 44);
+            // Três linhas de status: as traduções mais longas (alemão, francês, russo) não podem ser cortadas.
+            int shift = wide ? 20 : 0;
+            Place(status, 24, 53 + bodyTop, column, 60);
+            Place(networkLabel, 24, 150 + shift, column, 24);
+            Place(network, 24, 176 + shift, column, 34);
+            Place(start, 24, 222 + shift, column, 44);
             int small = (column - 10) / 2;
-            Place(copyInvitation, 24, 276, small, 42);
-            Place(cancelInvitation, 34 + small, 276, column - small - 10, 42);
+            Place(copyInvitation, 24, 276 + shift, small, 42);
+            Place(cancelInvitation, 34 + small, 276 + shift, column - small - 10, 42);
             if (!wide) { cardY += 22; footerY += 22; }
             if (wide) cardY = 40;
             Place(columnLine, cardX - 14, 16, 1, qrSize + 126);
@@ -609,6 +799,8 @@ internal sealed class App : Form
                 Place(updates, 24, footerY + 52, full, 44);
             }
             AutoScrollMinSize = new Size(Pixel(324), Pixel(footerY + (wide ? 62 : 114)));
+            FitHeading(heading, 21);
+            FitHeading(approvalHeading, 21);
         }
         finally { ResumeLayout(); arranging = false; }
     }
@@ -652,10 +844,10 @@ internal sealed class App : Form
         if (seconds == shownSeconds) return;
         shownSeconds = seconds;
         qrExpiry.Visible = seconds > 0;
-        qrExpiry.Text = seconds > 0 ? string.Format("Vence em {0}:{1:00}", seconds / 60, seconds % 60) : "";
+        qrExpiry.Text = seconds > 0 ? Strings.T("ExpiresIn", seconds / 60, seconds % 60) : "";
         // The last half minute turns a darker amber (5.9:1 on white) as a cue to generate a new code.
         qrExpiry.ForeColor = seconds <= 30 ? Color.FromArgb(150, 72, 0) : Color.FromArgb(70, 84, 92);
-        qrExpiry.AccessibleName = seconds > 0 ? "O QR code vence em " + (seconds / 60) + " minutos e " + (seconds % 60) + " segundos" : "";
+        qrExpiry.AccessibleName = seconds > 0 ? Strings.T("ExpiresInSpoken", seconds / 60, seconds % 60) : "";
     }
 
     private void OpenWindow() { Show(); WindowState = FormWindowState.Normal; Activate(); }
@@ -665,27 +857,26 @@ internal sealed class App : Form
         if (checkingUpdate || approval != null) return;
         checkingUpdate = true;
         Version version = null;
-        string previousStatus = status.Text;
-        status.Text = "Consultando o GitHub…";
+        var previousStatus = statusParts.ToArray();
+        SetStatus("CheckingGitHub");
         try
         {
             version = await Task.Run(() => WindowsUpdate.Latest());
             if (IsDisposed || exiting) return;
-            if (status.Text == "Consultando o GitHub…") status.Text = previousStatus;
+            if (statusParts.Count == 1 && statusParts[0].Item1 == "CheckingGitHub") RestoreStatus(previousStatus);
             if (approval != null) return;
             if (version <= WindowsUpdate.InstalledVersion)
             {
-                MessageBox.Show(this, "Você já usa a versão mais recente.", Text);
+                Ask(Strings.T("UpToDate"));
                 return;
             }
-            if (MessageBox.Show(this, "Baixar a versão " + version + " do PocketKey?", Text,
-                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (Ask(Strings.T("DownloadVersion", version), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         }
         catch (Exception)
         {
             if (IsDisposed || exiting) return;
-            if (status.Text == "Consultando o GitHub…") status.Text = previousStatus;
-            MessageBox.Show(this, "Não foi possível consultar a versão no GitHub. Confira a internet ou use Atualizações → Importar arquivo.", Text);
+            if (statusParts.Count == 1 && statusParts[0].Item1 == "CheckingGitHub") RestoreStatus(previousStatus);
+            Ask(Strings.T("CheckFailed"));
             return;
         }
         finally { checkingUpdate = false; }
@@ -697,35 +888,33 @@ internal sealed class App : Form
         if (checkingUpdate) return;
         if (receiver != null)
         {
-            if (MessageBox.Show(this, "Pausar o PocketKey para instalar a atualização?", Text,
-                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-            Pause("PocketKey pausado. Use Retomar se decidir atualizar depois.");
+            if (Ask(Strings.T("PauseToInstall"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            Pause("PausedUpdateLater");
         }
-        using (var picker = new OpenFileDialog { Filter = "Atualização do PocketKey (*.twupdate)|*.twupdate", RestoreDirectory = true,
-            Title = "Importar atualização - versão instalada " + WindowsUpdate.InstalledVersion.ToString(3) })
+        using (var picker = new OpenFileDialog { Filter = Strings.T("UpdateFileType") + " (*.twupdate)|*.twupdate", RestoreDirectory = true,
+            Title = Strings.T("ImportTitle", WindowsUpdate.InstalledVersion.ToString(3)) })
         {
             if (online == null && picker.ShowDialog(this) != DialogResult.OK) return;
             checkingUpdate = true;
             stop.Enabled = false;
-            status.Text = online == null ? "Verificando o arquivo de atualização…" : "Baixando e verificando a atualização…";
+            SetStatus(online == null ? "VerifyingFile" : "DownloadingUpdate");
             OfflineUpdate update = null;
             try
             {
                 string filename = picker.FileName;
                 update = await Task.Run(() => online == null ? WindowsUpdate.Verify(filename) : WindowsUpdate.DownloadVerified(online));
                 if (IsDisposed || exiting) return;
-                if (MessageBox.Show(this, "Versão " + update.Version + " verificada. Abrir o instalador do Windows?", Text,
-                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                if (Ask(Strings.T("OpenInstaller", update.Version), MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
                 {
                     approvedInstaller = update.Installer;
                     exiting = true;
                     Close();
                 }
-                else status.Text = "Atualização cancelada. A versão atual continua disponível.";
+                else SetStatus("UpdateCancelled");
             }
             catch (Exception error)
             {
-                if (!IsDisposed) status.Text = error is InvalidDataException ? error.Message : "Não foi possível verificar o arquivo de atualização.";
+                if (!IsDisposed) SetStatus(error is InvalidDataException && Strings.Has(error.Message) ? error.Message : "UpdateVerifyFailed");
             }
             finally
             {
@@ -754,8 +943,8 @@ internal sealed class App : Form
         network.Items.AddRange(Receiver.LocalAddresses());
         if (network.Items.Count == 0)
         {
-            status.Text = "Conecte o PC à rede local e clique em Retomar.";
-            stop.Text = "Retomar";
+            SetStatus("ConnectNetwork");
+            SetStopPaused(true);
             return;
         }
         network.SelectedIndex = Math.Max(0, network.Items.IndexOf(selected ?? IPAddress.None));
@@ -763,25 +952,24 @@ internal sealed class App : Form
         try { receiver = new Receiver(listeningAddress, store); }
         catch (Exception error)
         {
-            status.Text = "Não foi possível iniciar o receptor seguro. Confira o endereço e tente Retomar.";
-            stop.Text = "Retomar";
+            SetStatus("ReceiverStartFailed");
+            SetStopPaused(true);
             System.Diagnostics.Debug.WriteLine(error);
             return;
         }
         var running = receiver;
-        heading.Text = "Aguardando conexão";
-        stop.Text = "Pausar";
+        SetHeading("HeadingWaiting");
+        SetStopPaused(false);
         start.Enabled = true;
-        status.Text = store.HasPhone ? "Disponível. Toque em Conectar ao meu PC no Android."
-            : "Disponível. Gere um QR code para autorizar o Android.";
+        SetStatus(store.HasPhone ? "AvailablePaired" : "AvailableNew");
         new Thread(() => running.Run(message => Post(() =>
         {
             if (receiver != running) return;
-            status.Text = message;
-            if (message.StartsWith("Celular conectado", StringComparison.Ordinal)) heading.Text = "Celular conectado";
-            if (message.StartsWith("Celular desconectado", StringComparison.Ordinal)) heading.Text = "Aguardando conexão";
+            SetStatus(message);
+            if (message == "ReceiverConnected") SetHeading("HeadingConnected");
+            if (message == "ReceiverDisconnected") SetHeading("HeadingWaiting");
         }), (action, text) => !sessionLocked && Keyboard.Type(action, text), code => RequestApproval(running, code),
-            () => Post(() => { if (receiver == running) Pause("O PocketKey parou de aceitar conexões. Clique em Retomar."); })))
+            () => Post(() => { if (receiver == running) Pause("ReceiverStopped"); })))
         { IsBackground = true }.Start();
         try { store.SaveAddress(listeningAddress); }
         catch (Exception error) { System.Diagnostics.Debug.WriteLine(error); }
@@ -793,7 +981,7 @@ internal sealed class App : Form
         ResolveApproval(false);
         invitationCode = receiver.IssueInvitation();
         RenderInvitation();
-        status.Text = "Escaneie o QR no celular ou copie o código do convite.";
+        SetStatus("ScanOrCopy");
     }
 
     private void RenderInvitation()
@@ -811,11 +999,11 @@ internal sealed class App : Form
         try
         {
             Clipboard.SetText(invitationCode);
-            status.Text = "Copiado. Transfira o código somente para o celular que vai parear.";
+            SetStatus("Copied");
         }
         catch (System.Runtime.InteropServices.ExternalException)
         {
-            status.Text = "A área de transferência está ocupada. Tente copiar de novo.";
+            SetStatus("ClipboardBusy");
         }
     }
 
@@ -824,7 +1012,7 @@ internal sealed class App : Form
         ResolveApproval(false);
         if (receiver != null) receiver.CancelInvitation();
         SetQr(null);
-        status.Text = "Convite cancelado. Gere outro QR quando quiser parear.";
+        SetStatus("InvitationCancelled");
     }
 
     private bool RequestApproval(Receiver running, string code)
@@ -838,13 +1026,10 @@ internal sealed class App : Form
                 return;
             }
             approval = pending;
-            approvalText.Text = store.HasPhone ? "Compare com o código no celular. Se for outro celular, o anterior perde o acesso."
-                : "Confirme o pareamento comparando o código no celular.";
+            approvalReplaces = store.HasPhone;
+            approvalCodeValue = code;
             approvalCode.Text = code;
-            string spoken = "Código de confirmação " + string.Join(" ", code.ToCharArray());
-            approvalCode.AccessibleName = spoken;
-            // O foco vai para Recusar; a descrição faz o Narrador ler o código junto com o botão.
-            approve.AccessibleDescription = decline.AccessibleDescription = spoken + ". Compare com o celular.";
+            RenderApprovalText();
             approvalWindowWasVisible = Visible && WindowState != FormWindowState.Minimized;
             approvalReturnWindow = GetForegroundWindow();
             approvalReturnProcess = 0;
@@ -883,7 +1068,7 @@ internal sealed class App : Form
         if (pending == null) return;
         SetQr(null);
         if (!accepted && receiver != null) receiver.CancelInvitation();
-        status.Text = accepted ? "Confirmando o pareamento…" : "Solicitação recusada ou expirada. Gere outro QR code.";
+        SetStatus(accepted ? "Confirming" : "DeclinedOrExpired");
         pending.TrySetResult(accepted);
         if (returnFocus) ReturnFocusAfterApproval();
     }
@@ -902,7 +1087,7 @@ internal sealed class App : Form
             GetWindowThreadProcessId(target, out process) != 0 && process == approvalReturnProcess;
         if (!approvalWindowWasVisible) Hide();
         if (sameWindow) SetForegroundWindow(target);
-        else status.Text += " Clique no campo do PC onde quer escrever.";
+        else AppendStatus("ClickTargetField");
     }
 
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
@@ -913,9 +1098,10 @@ internal sealed class App : Form
     private void TogglePause()
     {
         if (receiver == null) StartReceiver();
-        else Pause("PocketKey pausado. Clique em Retomar para conectar.");
+        else Pause("PausedResume");
     }
 
+    /// <param name="message">Chave da mensagem de status; null deixa a linha vazia.</param>
     private void Pause(string message)
     {
         var running = receiver;
@@ -925,23 +1111,22 @@ internal sealed class App : Form
         ResolveApproval(false);
         SetQr(null);
         start.Enabled = false;
-        stop.Text = "Retomar";
-        heading.Text = "Conexão pausada";
-        status.Text = message;
+        SetStopPaused(true);
+        SetHeading("HeadingPaused");
+        SetStatus(message);
     }
 
     private void RemovePhone()
     {
-        if (!store.HasPhone || MessageBox.Show(this, "Remover o acesso do celular autorizado?", Text,
-            MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-        Pause("PocketKey pausado.");
+        if (!store.HasPhone || Ask(Strings.T("RemovePhoneQuestion"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        Pause("Paused");
         try
         {
             store.Revoke();
-            status.Text = "Celular removido. Retome o receptor para gerar outro QR code.";
+            SetStatus("PhoneRemoved");
         }
-        catch (IOException) { status.Text = "Não foi possível remover o celular. O receptor continua pausado."; }
-        catch (UnauthorizedAccessException) { status.Text = "Não foi possível remover o celular. O receptor continua pausado."; }
+        catch (IOException) { SetStatus("PhoneRemoveFailed"); }
+        catch (UnauthorizedAccessException) { SetStatus("PhoneRemoveFailed"); }
     }
 
     private void OnSessionSwitch(object sender, SessionSwitchEventArgs args)
@@ -949,7 +1134,7 @@ internal sealed class App : Form
         if (args.Reason == SessionSwitchReason.SessionLock || args.Reason == SessionSwitchReason.SessionLogoff)
         {
             sessionLocked = true;
-            Post(() => Pause("Windows bloqueado. Desbloqueie e clique em Retomar."));
+            Post(() => Pause("WindowsLocked"));
         }
         else if (args.Reason == SessionSwitchReason.SessionUnlock) sessionLocked = false;
     }
@@ -959,7 +1144,7 @@ internal sealed class App : Form
         Post(() =>
         {
             if (listeningAddress != null && Array.IndexOf(Receiver.LocalAddresses(), listeningAddress) < 0)
-                Pause("Rede alterada. Clique em Retomar para conectar de novo.");
+                Pause("NetworkChanged");
         });
     }
 
@@ -986,6 +1171,8 @@ internal sealed class App : Form
 /// <summary>Button that tells the painter whether keyboard focus cues should be visible.</summary>
 internal sealed class PocketButton : Button
 {
+    /// <summary>Glifo da Segoe MDL2 Assets desenhado antes do rótulo.</summary>
+    internal string Symbol;
     internal bool KeyboardCues { get { return ShowFocusCues; } }
     protected override bool ShowFocusCues { get { return Focused && base.ShowFocusCues; } }
 }

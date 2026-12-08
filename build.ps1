@@ -48,7 +48,7 @@ if ($Target -ne 'Android') {
     $appArguments = @('/nologo', '/target:winexe', '/codepage:65001', '/r:System.Security.dll', "/out:$app", "/r:$qrcoder",
         '/r:System.IO.Compression.dll', "/resource:$updateCertificate,TecladoWiFi.UpdatePublic.cer", "/resource:$appIcon,TecladoWiFi.Icon.ico",
         "/win32icon:$appIcon", "/win32manifest:$appManifest", $versionInfo,
-        (Join-Path $project 'windows/App.cs'), (Join-Path $project 'windows/Receiver.cs'),
+        (Join-Path $project 'windows/App.cs'), (Join-Path $project 'windows/Strings.cs'), (Join-Path $project 'windows/Receiver.cs'),
         (Join-Path $project 'windows/Keyboard.cs'), (Join-Path $project 'windows/PairingStore.cs'),
         (Join-Path $project 'windows/OfflineUpdate.cs'), (Join-Path $project 'windows/WindowsUpdate.cs'))
     Invoke-BuildTool $compiler @appArguments
@@ -62,7 +62,7 @@ if ($Target -ne 'Android') {
         '-o' $msi (Join-Path $project 'windows/Installer.wxs')
     $setup = Join-Path $staging 'PocketKey-Windows.exe'
     $setupArguments = @('/nologo', '/target:winexe', '/codepage:65001', "/out:$setup", "/win32icon:$appIcon",
-        "/resource:$msi,PocketKey-Windows.msi", (Join-Path $project 'windows/Setup.cs'))
+        "/resource:$msi,PocketKey-Windows.msi", (Join-Path $project 'windows/Setup.cs'), (Join-Path $project 'windows/Strings.cs'))
     Invoke-BuildTool $compiler @setupArguments
 }
 

@@ -39,6 +39,14 @@ public final class UpdateActivity extends Activity {
     private static final String RELEASES = "https://github.com/wasdtech/PocketKey/releases/";
     private OfflineUpdate ready;
 
+    private static String T(String key) { return Strings.get(key); }
+
+    private static String T(String key, Object... values) { return Strings.get(key, values); }
+
+    @Override protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(AppLanguage.wrap(base));
+    }
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setStatusBarColor(PocketStyle.INK);
@@ -46,19 +54,20 @@ public final class UpdateActivity extends Activity {
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setBackgroundColor(PocketStyle.INK);
+        layout.setLayoutDirection(AppLanguage.direction());
         layout.setPadding(dp(24), dp(20), dp(24), dp(20));
         layout.setOnApplyWindowInsetsListener((view, insets) -> {
             view.setPadding(dp(24) + insets.getSystemWindowInsetLeft(), dp(20) + insets.getSystemWindowInsetTop(),
                     dp(24) + insets.getSystemWindowInsetRight(), dp(20) + insets.getSystemWindowInsetBottom());
             return insets.consumeSystemWindowInsets();
         });
-        layout.addView(PocketStyle.title(this, "Atualizações", true));
+        layout.addView(PocketStyle.title(this, T("Updates"), true));
         status = new TextView(this);
         try {
             String version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-            status.setText("Versão instalada: " + version + ". Escolha um arquivo .twupdate para Android.");
+            status.setText(T("InstalledVersionChoose", version));
         } catch (PackageManager.NameNotFoundException error) {
-            status.setText("Escolha um arquivo .twupdate para Android.");
+            status.setText(T("ChooseUpdate"));
         }
         status.setTextSize(16);
         status.setTextColor(PocketStyle.MUTED);
@@ -66,17 +75,17 @@ public final class UpdateActivity extends Activity {
         status.setAccessibilityLiveRegion(TextView.ACCESSIBILITY_LIVE_REGION_POLITE);
         layout.addView(status);
         checkOnline = new Button(this);
-        checkOnline.setText("Verificar atualizações");
+        checkOnline.setText(T("CheckUpdates"));
         PocketStyle.button(checkOnline, true);
         checkOnline.setOnClickListener(view -> checkRelease());
         layout.addView(checkOnline);
         importFile = new Button(this);
-        importFile.setText("Importar arquivo");
+        importFile.setText(T("ImportFile"));
         PocketStyle.button(importFile, false);
         importFile.setOnClickListener(view -> chooseUpdate());
         layout.addView(importFile);
         Button close = new Button(this);
-        close.setText("Voltar");
+        close.setText(T("Back"));
         PocketStyle.button(close, false);
         close.setOnClickListener(view -> finish());
         layout.addView(close);
@@ -85,13 +94,14 @@ public final class UpdateActivity extends Activity {
         scroll.setBackgroundColor(PocketStyle.INK);
         scroll.addView(layout);
         setContentView(scroll);
+        getWindow().getDecorView().setLayoutDirection(AppLanguage.direction());
     }
 
     private void chooseUpdate() {
         Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
         try { startActivityForResult(picker, PICK_UPDATE); }
         catch (android.content.ActivityNotFoundException unavailable) {
-            status.setText("O Android não disponibilizou um seletor de arquivos.");
+            status.setText(T("NoFilePicker"));
         }
     }
 
@@ -100,7 +110,7 @@ public final class UpdateActivity extends Activity {
         if (request == ALLOW_INSTALL) {
             if (ready == null) return;
             if (canInstall()) confirm();
-            else finishImport("Instalação não autorizada. Você pode importar o arquivo novamente.");
+            else finishImport(T("InstallNotAllowed"));
             return;
         }
         if (request != PICK_UPDATE || result != RESULT_OK || data == null || data.getData() == null) return;
@@ -125,7 +135,7 @@ public final class UpdateActivity extends Activity {
     private void checkRelease() {
         checkOnline.setEnabled(false);
         importFile.setEnabled(false);
-        status.setText("Consultando o GitHub…");
+        status.setText(T("CheckingGitHub"));
         worker.execute(() -> {
             try (InputStream input = onlineStream(RELEASES + "latest/download/version.txt")) {
                 StringBuilder text = new StringBuilder();
@@ -133,20 +143,20 @@ public final class UpdateActivity extends Activity {
                 while ((c = input.read()) != -1 && text.length() < 64) text.append((char)c);
                 String version = text.toString().trim();
                 if (text.length() >= 64 || !version.matches("[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,5}"))
-                    throw new IOException("Versão inválida.");
+                    throw new IOException("CheckFailed");
                 String installed = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
                 boolean newer = versionNumber(version) > versionNumber(installed);
                 runOnUiThread(() -> {
                     if (isDestroyed() || isFinishing()) return;
-                    if (!newer) { finishImport("Você já usa a versão mais recente."); return; }
-                    new AlertDialog.Builder(this).setTitle("Atualização disponível")
-                            .setMessage("Baixar a versão " + version + " do PocketKey?")
-                            .setPositiveButton("Baixar", (dialog, which) -> verify(null, version))
-                            .setNegativeButton("Cancelar", (dialog, which) -> finishImport("Download cancelado."))
-                            .setOnCancelListener(dialog -> finishImport("Download cancelado.")).show();
+                    if (!newer) { finishImport(T("UpToDate")); return; }
+                    AppLanguage.show(new AlertDialog.Builder(this).setTitle(T("UpdateAvailable"))
+                            .setMessage(T("DownloadVersion", version))
+                            .setPositiveButton(T("Download"), (dialog, which) -> verify(null, version))
+                            .setNegativeButton(T("Cancel"), (dialog, which) -> finishImport(T("DownloadCancelled")))
+                            .setOnCancelListener(dialog -> finishImport(T("DownloadCancelled"))));
                 });
             } catch (Exception error) {
-                runOnUiThread(() -> { if (!isDestroyed() && !isFinishing()) finishImport("Não foi possível consultar a versão no GitHub."); });
+                runOnUiThread(() -> { if (!isDestroyed() && !isFinishing()) finishImport(T("CheckFailed")); });
             }
         });
     }
@@ -160,18 +170,18 @@ public final class UpdateActivity extends Activity {
     private void verify(Uri document, String version) {
         checkOnline.setEnabled(false);
         importFile.setEnabled(false);
-        status.setText(version == null ? "Verificando o pacote de atualização…" : "Baixando e verificando a atualização…");
+        status.setText(version == null ? T("VerifyingPackage") : T("DownloadingUpdate"));
         worker.execute(() -> {
             OfflineUpdate verified = null;
             try (InputStream input = version == null ? getContentResolver().openInputStream(document)
                          : onlineStream(RELEASES + "download/v" + version + "/PocketKey-Android-" + version + ".twupdate");
                  InputStream certificate = getAssets().open("update-public.cer")) {
-                if (input == null) throw new IOException("O Android não conseguiu abrir o arquivo selecionado.");
+                if (input == null) throw new IOException("CannotOpenFile");
                 PackageInfo installed = getPackageManager().getPackageInfo(getPackageName(), signingFlags());
                 verified = OfflineUpdate.verify(input, getCacheDir(),
                         CertificateFactory.getInstance("X.509").generateCertificate(certificate).getPublicKey(), versionCode(installed));
                 validateApk(verified, installed);
-                if (version != null && !version.equals(verified.version)) throw new IOException("A versão assinada difere da versão anunciada.");
+                if (version != null && !version.equals(verified.version)) throw new IOException("VersionMismatch");
                 final OfflineUpdate accepted = verified;
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) { accepted.installer.delete(); return; }
@@ -181,8 +191,9 @@ public final class UpdateActivity extends Activity {
             } catch (Exception error) {
                 if (verified != null) verified.installer.delete();
                 runOnUiThread(() -> {
-                    if (!isFinishing() && !isDestroyed()) finishImport(error instanceof IOException && error.getMessage() != null
-                            ? error.getMessage() : "Não foi possível verificar o pacote.");
+                    // Só as chaves conhecidas viram mensagem; um erro de E/S do sistema cai no texto genérico.
+                    if (!isFinishing() && !isDestroyed()) finishImport(T(error instanceof IOException && Strings.has(error.getMessage())
+                            ? error.getMessage() : "VerifyFailed"));
                 });
             }
         });
@@ -193,7 +204,7 @@ public final class UpdateActivity extends Activity {
         if (archive == null || !getPackageName().equals(archive.packageName) || versionCode(archive) != update.versionCode ||
                 !(update.version.equals(archive.versionName) || update.version.equals(archive.versionName + ".0")) ||
                 !signers(archive).equals(signers(installed))) {
-            throw new IOException("O APK não corresponde ao aplicativo, à versão ou ao certificado instalado.");
+            throw new IOException("ApkMismatch");
         }
     }
 
@@ -209,7 +220,7 @@ public final class UpdateActivity extends Activity {
         Signature[] certificates;
         if (Build.VERSION.SDK_INT >= 28) certificates = info.signingInfo == null ? null : info.signingInfo.getApkContentsSigners();
         else certificates = info.signatures;
-        if (certificates == null || certificates.length == 0) throw new IOException("Não foi possível identificar o certificado do APK.");
+        if (certificates == null || certificates.length == 0) throw new IOException("ApkCertificateUnknown");
         return new HashSet<>(Arrays.asList(certificates));
     }
 
@@ -219,34 +230,33 @@ public final class UpdateActivity extends Activity {
 
     private void confirm() {
         if (ready == null) return;
-        status.setText("Versão " + ready.version + " verificada.");
+        status.setText(T("VersionVerified", ready.version));
         boolean allowed = canInstall();
-        new AlertDialog.Builder(this).setTitle("Atualização verificada")
-                .setMessage(allowed ? "Abrir a confirmação do Android para instalar a versão " + ready.version + "?"
-                        : "Autorize o PocketKey a abrir o instalador do Android e volte para confirmar a atualização.")
-                .setNegativeButton("Cancelar", (dialog, button) -> finishImport("Atualização cancelada."))
-                .setOnCancelListener(dialog -> finishImport("Atualização cancelada."))
-                .setPositiveButton(allowed ? "Instalar" : "Abrir configurações", (dialog, button) -> {
+        AppLanguage.show(new AlertDialog.Builder(this).setTitle(T("UpdateVerified"))
+                .setMessage(allowed ? T("OpenAndroidConfirmation", ready.version) : T("AuthorizeInstaller"))
+                .setNegativeButton(T("Cancel"), (dialog, button) -> finishImport(T("UpdateCancelled")))
+                .setOnCancelListener(dialog -> finishImport(T("UpdateCancelled")))
+                .setPositiveButton(allowed ? T("Install") : T("OpenSettings"), (dialog, button) -> {
                     if (allowed) installVerified();
                     else {
                         try {
                             startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                                     Uri.parse("package:" + getPackageName())), ALLOW_INSTALL);
                         } catch (android.content.ActivityNotFoundException error) {
-                            finishImport("O Android não disponibilizou a permissão de instalação.");
+                            finishImport(T("NoInstallPermission"));
                         }
                     }
-                }).show();
+                }));
     }
 
     private void installVerified() {
         OfflineUpdate update = ready;
         ready = null;
-        status.setText("Preparando a confirmação do Android…");
+        status.setText(T("PreparingConfirmation"));
         worker.execute(() -> {
             try { install(update.installer); }
             catch (Exception error) {
-                runOnUiThread(() -> { if (!isFinishing() && !isDestroyed()) finishImport("Não foi possível abrir o instalador do Android."); });
+                runOnUiThread(() -> { if (!isFinishing() && !isDestroyed()) finishImport(T("InstallerOpenFailed")); });
             } finally { update.installer.delete(); }
         });
     }
@@ -271,7 +281,7 @@ public final class UpdateActivity extends Activity {
             session.commit(PendingIntent.getBroadcast(this, id, result, flags).getIntentSender());
             committed = true;
             runOnUiThread(() -> {
-                if (!isFinishing() && !isDestroyed()) finishImport("Finalize a atualização na tela do Android.");
+                if (!isFinishing() && !isDestroyed()) finishImport(T("FinishOnAndroid"));
             });
         } finally { if (!committed) installer.abandonSession(id); }
     }

@@ -28,7 +28,8 @@ internal static class Setup
         }
         catch (Exception error)
         {
-            MessageBox.Show("Não foi possível abrir o instalador.\n\n" + error.Message, "PocketKey",
+            Strings.Load();
+            MessageBox.Show(Strings.T("SetupFailed") + "\n\n" + error.Message, "PocketKey",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }

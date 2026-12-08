@@ -1,18 +1,18 @@
-name: Sugestão
-description: Uma ideia de recurso ou de melhoria
+name: Sugestão · Suggestion
+description: Uma ideia de recurso ou de melhoria · An idea for a feature or improvement
 labels: [enhancement]
 body:
   - type: textarea
     id: problema
     attributes:
-      label: O que você está tentando fazer
-      description: Descreva a situação em que o PocketKey não ajuda hoje.
+      label: O que você está tentando fazer · What you are trying to do
+      description: Descreva a situação em que o PocketKey não ajuda hoje. · Describe the situation where PocketKey does not help today.
     validations:
       required: true
   - type: textarea
     id: ideia
     attributes:
-      label: Como você imagina a solução
+      label: Como você imagina a solução · How you picture the solution
   - type: dropdown
     id: plataforma
     attributes:
@@ -20,6 +20,6 @@ body:
       options:
         - Windows
         - Android
-        - As duas
+        - As duas · Both
     validations:
       required: true

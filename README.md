@@ -1,5 +1,7 @@
 # PocketKey
 
+**Português** | [English](README.en.md)
+
 Use o teclado do seu Android para digitar no Windows pela rede local. Os dois aparelhos se pareiam por QR code, a conexão é cifrada com TLS e nada passa por servidores externos.
 
 ![PocketKey no Windows e no Android](docs/design/pocketkey-telas.png)
@@ -14,6 +16,7 @@ Use o teclado do seu Android para digitar no Windows pela rede local. Os dois ap
 - **Pareamento seguro.** QR com validade de cinco minutos e código de quatro dígitos conferido nos dois aparelhos. Sem câmera, dá para colar o código.
 - **Reconexão em um toque.** O celular lembra o PC pareado.
 - **Atualização assinada.** Os dois apps verificam a assinatura dos pacotes publicados aqui antes de instalar.
+- **Onze idiomas.** Português (Brasil), inglês, espanhol, francês, alemão, chinês simplificado, chinês tradicional, hindi, árabe (da direita para a esquerda), russo e japonês. Cada app segue o idioma do sistema e pode ser trocado em **Idioma (Language)**.
 
 ## Requisitos
 
