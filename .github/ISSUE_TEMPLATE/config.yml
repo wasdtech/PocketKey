@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Relatar uma falha de segurança
+    url: https://github.com/wasdtech/PocketKey/security/advisories/new
+    about: Relato privado, visível só para os mantenedores.
+  - name: Guia de uso
+    url: https://github.com/wasdtech/PocketKey/blob/main/LEIA-ME.md
+    about: Instalação, pareamento, atualizações e remoção.
