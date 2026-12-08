@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark graphite base so dialogs, text handles and the launch window match the PocketKey palette. -->
+    <style name="PocketKey" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorBackground">#0C1820</item>
+        <item name="android:windowBackground">@color/pocket_ink</item>
+        <item name="android:colorPrimary">#172A33</item>
+        <item name="android:colorPrimaryDark">#0C1820</item>
+        <item name="android:colorAccent">#91F1CD</item>
+        <item name="android:colorControlActivated">#91F1CD</item>
+        <item name="android:colorControlHighlight">#4491F1CD</item>
+        <item name="android:textColorPrimary">#EEF6F4</item>
+        <item name="android:textColorSecondary">#B3C7CE</item>
+        <item name="android:statusBarColor">#0C1820</item>
+        <item name="android:navigationBarColor">#0C1820</item>
+        <item name="android:alertDialogTheme">@style/PocketKey.Dialog</item>
+    </style>
+    <style name="PocketKey.Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorBackground">#172A33</item>
+        <item name="android:colorAccent">#91F1CD</item>
+        <item name="android:textColorPrimary">#EEF6F4</item>
+        <item name="android:textColorSecondary">#B3C7CE</item>
+        <item name="android:buttonBarButtonStyle">@style/PocketKey.DialogButton</item>
+    </style>
+    <!-- Sentence case like every other control in the app. -->
+    <style name="PocketKey.DialogButton" parent="@android:style/Widget.Material.Button.Borderless.Colored">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+    <color name="pocket_ink">#0C1820</color>
+</resources>

@@ -8,8 +8,9 @@ O PocketKey usa fundo grafite azulado, superfícies mais claras e verde-menta na
 
 | Entrada | O que aparece | O que acontece ao sair |
 | --- | --- | --- |
-| Android · **Meu PC** | Endereço salvo e **Esquecer PC**, com confirmação antes de apagar o pareamento do celular | **Voltar** mantém o PC salvo |
-| Android · **Teclas do PC** | **Navegação** reúne as setas, Home, End, Tab, Shift+Tab e Esc. **Edição** inclui copiar, colar, desfazer, Delete e selecionar tudo. Recortar e refazer aparecem quando o PC anuncia suporte | Tocar em uma tecla fecha o painel e envia o comando. **Voltar** ou **×** fecha o painel e retorna ao editor |
+| Android · **Meu PC** (toque no cartão do PC) | Endereço salvo e **Esquecer PC**, com confirmação antes de apagar o pareamento do celular | **Voltar** mantém o PC salvo |
+| Android · **Teclas do PC** | **Navegação** reúne as setas, Home, End, Tab, Shift+Tab e Esc. **Edição** inclui copiar, colar, desfazer, Delete e selecionar tudo. Recortar e refazer aparecem quando o PC anuncia suporte | Setas, Home, End, Tab, Shift+Tab e Delete mantêm o painel aberto para toques repetidos. As demais teclas enviam o comando e fecham o painel. **Voltar** ou **×** fecha o painel e retorna ao editor |
+| Android · **Colar código** | Campo do código `twifi2\|…`, **Colar da área de transferência** e **Conectar com este código** | **Cancelar** ou Voltar retorna à tela inicial |
 | Android · **Atualizações** | Importação de pacote assinado por arquivo | **Voltar** retorna à tela inicial |
 | Windows · **Celular** | **Gerar QR code**, **Cancelar QR** e **Remover celular**. Cancelar invalida o convite ativo. Remover revoga o celular autorizado após confirmação | Fechar o menu conserva a sessão |
 | Windows · **Atualizações** | **Importar arquivo** e número da versão instalada | Ao importar, o receptor pede para pausar antes de abrir o seletor |
@@ -39,21 +40,29 @@ Design a follow-up high-fidelity interface board for PocketKey, a Portuguese And
 ```
 
 
-## Comparação visual da versão 0.7.1
+## Comportamentos da interface
 
-O Windows concentra a confirmação em uma tela com o código centralizado e duas ações. As capturas da [conexão](windows-conexao-0.7.1.png) e da [confirmação](windows-confirmacao-0.7.1.png) mostram o aplicativo renderizado com dados de demonstração. A barra de título depende da composição do Windows.
+- **Primeiro uso no Android.** Sem PC salvo, a tela inicial mostra o cartão **Como conectar** com três passos numerados, e **Escanear QR code** vira a ação principal.
+- **Visor do QR.** A câmera aparece em um painel arredondado, sem distorção, com a área do QR marcada em menta e as bordas escurecidas.
+- **Saída rápida do app.** O Android mantém a sessão por 30 segundos fora da tela, o suficiente para conferir uma mensagem ou trocar de app. Depois disso desconecta e avisa na tela inicial. Voltar na tela do teclado leva o app para segundo plano, sem encerrar a sessão de imediato.
+- **Validade do convite no Windows.** Abaixo do QR, **Vence em m:ss** conta o tempo restante. Nos últimos 30 segundos a contagem muda para âmbar.
+- **Bandeja do Windows.** Um clique abre a janela. O menu oferece **Pausar/Retomar**, **Remover celular** e **Sair**, e a dica da bandeja mostra o estado atual. Os menus seguem o tema escuro, exceto em alto contraste.
+- **Foco por teclado no Windows.** O anel de foco menta aparece só ao navegar pelo teclado. Na confirmação, o foco inicial fica em **Recusar** para evitar aprovar com Enter por engano.
+- **Mensagens de problema.** Falhas de conexão, de câmera ou do pareamento salvo aparecem em tom de alerta na tela inicial, sempre com o texto explicando o que aconteceu.
 
-No Android, o cartão do PC usa o ícone de monitor, o campo de digitação reúne rótulo e texto, e a tela de confirmação mostra os dois dispositivos ligados pelos pontos animados. Cancelar fica no rodapé quando há espaço. A comparação visual em aparelho físico está pendente.
+## Telas verificadas
 
-## Telas verificadas na 0.7.2
-
-| Fluxo | Captura da versão distribuída |
+| Fluxo | Captura |
 | --- | --- |
-| Android com PC salvo | [Início](android-inicio-0.7.2.png) |
-| Digitação ao vivo e teclado do sistema | [Teclado](android-teclado-0.7.2.png) |
-| Navegação e edição | [Teclas do PC](android-atalhos-0.7.2.png) |
-| Aprovação no Android | [Aguardando confirmação](android-confirmacao-0.7.2.png) |
-| Windows com convite de demonstração | [Conexão](windows-conexao-0.7.2.png) |
-| Aprovação no Windows | [Confirmação](windows-confirmacao-0.7.2.png) |
+| Android sem PC salvo | [Primeiro uso](android-primeiro-uso.png) |
+| Android com PC salvo | [Início](android-inicio.png) |
+| Detalhes do PC salvo | [Meu PC](android-meu-pc.png) |
+| Leitura do QR | [Escanear](android-escanear.png) |
+| Código copiado do PC | [Colar código](android-colar-codigo.png) |
+| Aprovação no Android | [Aguardando confirmação](android-confirmacao.png) |
+| Digitação ao vivo | [Teclado](android-teclado.png) |
+| Navegação e edição | [Teclas do PC](android-atalhos.png) · [com fonte 2×](android-atalhos-fonte-2x.png) |
+| Windows com convite de demonstração | [Conexão](windows-conexao.png) |
+| Aprovação no Windows | [Confirmação](windows-confirmacao.png) |
 
-As capturas do Android foram feitas no emulador API 36 com o APK assinado, durante um pareamento com um receptor de teste. O teclado de letras segue o tema do IME escolhido no aparelho. No Windows, o menu Celular reúne gerar e cancelar QR e remover o celular. Esc também cancela o convite. Os ícones dos controles usam os recursos nativos de cada plataforma. Recortar e Refazer aparecem quando o receptor confirma suporte aos dois comandos.
+As capturas do Android foram feitas no emulador API 36, durante um pareamento com um receptor de teste local, a partir do build seguinte à 0.8.0. A câmera do emulador mostra uma cena sintética. Com a fonte do sistema em 2×, as telas inicial, do teclado e de Teclas do PC continuam legíveis. Todos os controles têm rótulo para o TalkBack e área de toque de pelo menos 48 dp. As capturas do Windows foram renderizadas em 100% de escala com dados de demonstração. Os testes em 125% e 150% de escala, com TalkBack em aparelho físico e com Narrador ainda precisam ser feitos manualmente.

@@ -44,6 +44,20 @@ internal sealed class Receiver : IDisposable
         get { lock (gate) return invitation != null && Stopwatch.GetTimestamp() < invitationDeadline; }
     }
 
+    /// <summary>Time left on the current invitation, or zero when there is none.</summary>
+    internal TimeSpan InvitationRemaining
+    {
+        get
+        {
+            lock (gate)
+            {
+                if (invitation == null) return TimeSpan.Zero;
+                long ticks = invitationDeadline - Stopwatch.GetTimestamp();
+                return ticks <= 0 ? TimeSpan.Zero : TimeSpan.FromSeconds((double)ticks / Stopwatch.Frequency);
+            }
+        }
+    }
+
     internal void CancelInvitation()
     {
         lock (gate) invitation = null;

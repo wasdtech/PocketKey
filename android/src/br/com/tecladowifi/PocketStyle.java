@@ -22,6 +22,8 @@ final class PocketStyle {
     static final int TEXT = 0xffeef6f4;
     static final int MUTED = 0xffb3c7ce;
     static final int MINT = 0xff91f1cd;
+    /** Problem messages; 9.9:1 on INK, and the text itself always states the problem. */
+    static final int ALERT = 0xffffb4a8;
 
     static int dp(Context context, int value) {
         return Math.round(value * context.getResources().getDisplayMetrics().density);
@@ -67,18 +69,89 @@ final class PocketStyle {
     }
 
     static TextView title(Context context, String label, boolean mark) {
+        return title(context, label, mark, 24);
+    }
+
+    static TextView title(Context context, String label, boolean mark, int size) {
         TextView title = new TextView(context);
         title.setText(label);
         title.setTextColor(TEXT);
-        title.setTextSize(27);
+        title.setTextSize(size);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
         if (mark) {
             Drawable icon = new KeyboardMark();
-            icon.setBounds(0, 0, dp(context, 34), dp(context, 24));
+            icon.setBounds(0, 0, dp(context, size * 34 / 24), dp(context, size));
             title.setCompoundDrawablesRelative(icon, null, null, null);
-            title.setCompoundDrawablePadding(dp(context, 10));
+            title.setCompoundDrawablePadding(dp(context, size / 2));
         }
         return title;
+    }
+
+    /** Icon and label start at the leading edge, as in list-like actions. */
+    static Button alignStart(Button button) {
+        button.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
+        button.setPaddingRelative(dp(button.getContext(), 16), button.getPaddingTop(),
+                dp(button.getContext(), 16), button.getPaddingBottom());
+        return button;
+    }
+
+    /** Keeps a leading icon next to the centered label instead of pinned to the edge. */
+    static Button centerIcon(Button button) {
+        int minimum = dp(button.getContext(), 12);
+        button.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            Drawable icon = button.getCompoundDrawablesRelative()[0];
+            if (icon == null) return;
+            float label = button.getPaint().measureText(button.getText().toString());
+            int content = (int) Math.ceil(label) + icon.getBounds().width() + button.getCompoundDrawablePadding();
+            int side = Math.max(minimum, (button.getWidth() - content) / 2);
+            if (button.getPaddingStart() != side) {
+                button.post(() -> button.setPaddingRelative(side, button.getPaddingTop(), side, button.getPaddingBottom()));
+            }
+        });
+        return button;
+    }
+
+    /** Borderless control that sits on any surface, used for close and quiet actions. */
+    static void plain(Button button) {
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x4491f1cd), null,
+                panel(button.getContext(), 0xffffffff, 0)));
+    }
+
+    /** Viewfinder over the camera: dims the edges and marks the square where the QR should sit. */
+    static final class ScanFrame extends android.view.View {
+        private final Paint shade = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint corner = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Path hole = new android.graphics.Path();
+
+        ScanFrame(Context context) {
+            super(context);
+            shade.setColor(0x8c000000);
+            corner.setColor(MINT);
+            corner.setStyle(Paint.Style.STROKE);
+            corner.setStrokeWidth(dp(context, 4));
+            corner.setStrokeCap(Paint.Cap.ROUND);
+            corner.setStrokeJoin(Paint.Join.ROUND);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            float side = Math.min(getWidth(), getHeight()) * 0.7f;
+            float left = (getWidth() - side) / 2, top = (getHeight() - side) / 2;
+            float radius = dp(getContext(), 18), arm = side * 0.16f;
+            hole.reset();
+            hole.setFillType(android.graphics.Path.FillType.EVEN_ODD);
+            hole.addRect(0, 0, getWidth(), getHeight(), android.graphics.Path.Direction.CW);
+            hole.addRoundRect(left, top, left + side, top + side, radius, radius, android.graphics.Path.Direction.CW);
+            canvas.drawPath(hole, shade);
+            float right = left + side, bottom = top + side;
+            android.graphics.Path arms = new android.graphics.Path();
+            arms.moveTo(left, top + arm); arms.lineTo(left, top + radius); arms.quadTo(left, top, left + radius, top); arms.lineTo(left + arm, top);
+            arms.moveTo(right - arm, top); arms.lineTo(right - radius, top); arms.quadTo(right, top, right, top + radius); arms.lineTo(right, top + arm);
+            arms.moveTo(right, bottom - arm); arms.lineTo(right, bottom - radius); arms.quadTo(right, bottom, right - radius, bottom); arms.lineTo(right - arm, bottom);
+            arms.moveTo(left + arm, bottom); arms.lineTo(left + radius, bottom); arms.quadTo(left, bottom, left, bottom - radius); arms.lineTo(left, bottom - arm);
+            canvas.drawPath(arms, corner);
+        }
     }
 
     static final class Monitor extends Drawable {

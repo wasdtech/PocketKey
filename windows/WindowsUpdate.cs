@@ -11,6 +11,8 @@ internal static class WindowsUpdate
 
     private static void Download(string url, Stream target, int limit)
     {
+        // Built without TargetFrameworkAttribute, the runtime may keep legacy TLS defaults; GitHub requires TLS 1.2.
+        System.Net.ServicePointManager.SecurityProtocol |= System.Net.SecurityProtocolType.Tls12;
         var request = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(url);
         request.UserAgent = "PocketKey";
         request.Timeout = request.ReadWriteTimeout = 15000;
@@ -62,11 +64,30 @@ internal static class WindowsUpdate
         get { return new Version(FileVersionInfo.GetVersionInfo(Assembly.GetExecutingAssembly().Location).FileVersion); }
     }
 
+    private static string UpdatesDirectory
+    {
+        get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TecladoWiFi", "Updates"); }
+    }
+
+    // Installers handed to msiexec stay behind; Windows Installer keeps its own cached copy.
+    internal static void RemoveStaleInstallers()
+    {
+        string[] files;
+        try { files = Directory.GetFiles(UpdatesDirectory, "*.msi"); }
+        catch (IOException) { return; }
+        catch (UnauthorizedAccessException) { return; }
+        foreach (string file in files)
+        {
+            try { File.Delete(file); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
     internal static OfflineUpdate Verify(string path)
     {
         var assembly = Assembly.GetExecutingAssembly();
-        string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "TecladoWiFi", "Updates");
+        string directory = UpdatesDirectory;
         byte[] certificate;
         using (var resource = assembly.GetManifestResourceStream("TecladoWiFi.UpdatePublic.cer"))
         using (var buffer = new MemoryStream())

@@ -12,6 +12,7 @@ O app transporta texto e ações de teclado de um celular para a janela ativa do
 | Convite é reutilizado ou compartilhado | QR emitido por ação local, validade de cinco minutos, consumo único e confirmação do mesmo código nos dois aparelhos. A alternativa sem câmera usa o mesmo convite completo e o mesmo fluxo TLS |
 | Um celular aprovado é perdido | Windows guarda o verificador da credencial e pode revogá-la. O Android protege a credencial com Keystore e mantém o arquivo fora do backup |
 | O Windows fica bloqueado | O receptor impede digitação ao detectar o bloqueio e fecha a conexão. Após desbloquear, o usuário retoma manualmente |
+| O Android sai da tela com a sessão aberta | A conexão fica aberta por até 30 segundos fora da tela e depois é encerrada. Nesse intervalo nada é enviado sem toque no app, e pausar no Windows ou bloquear o PC continua fechando a sessão na hora |
 | Sessão ou mensagem fica incompleta | Prazo total para autenticação e leitura de frame, validação de tipo e tamanho, UTF-8 estrito e encerramento de conexão inativa |
 | Rede cai no meio de uma edição | Fila limitada por conexão, pausa com aviso para o usuário verificar o campo no PC e começo da sessão seguinte sem reenvio |
 | Um comando fora da interface chega ao receptor | Depois da autenticação e da negociação de atalhos, o Windows confere cada nome na lista de Keyboard.cs. A 0.7.2 inclui CTRL_X e CTRL_Y e encerra a conexão ao receber um nome desconhecido |
