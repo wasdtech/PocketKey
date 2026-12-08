@@ -5,6 +5,8 @@
     <MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallInitialize"
                   DowngradeErrorMessage="Uma versão mais nova do PocketKey já está instalada." />
     <MediaTemplate EmbedCab="yes" />
+    <Icon Id="PocketKey.ico" SourceFile="$(var.PayloadDir)\pocketkey.ico" />
+    <Property Id="ARPPRODUCTICON" Value="PocketKey.ico" />
     <Property Id="ARPNOMODIFY" Value="1" />
     <Property Id="REBOOT" Value="ReallySuppress" />
     <StandardDirectory Id="LocalAppDataFolder">
@@ -15,7 +17,7 @@
             <File Id="QrLibrary" Source="$(var.PayloadDir)\QRCoder.dll" />
             <File Id="QrLicense" Source="$(var.PayloadDir)\QRCoder-LICENSE.txt" />
             <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="PocketKey"
-                      Target="[#DesktopExe]" WorkingDirectory="INSTALLFOLDER" />
+                      Target="[#DesktopExe]" WorkingDirectory="INSTALLFOLDER" Icon="PocketKey.ico" />
             <RemoveFile Id="LegacyShortcut" Directory="ProgramMenuFolder" Name="Teclado Wi-Fi.lnk" On="install" />
             <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
             <RegistryValue Root="HKCU" Key="Software\TecladoWiFi\Installer" Name="Installed"

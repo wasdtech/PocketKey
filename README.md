@@ -61,4 +61,4 @@ Para um APK de teste, sem a chave de distribuição, use `-Target Android -Signi
 
 ## Licença
 
-O repositório ainda não tem uma licença de código aberto; os direitos sobre o código são reservados ao autor. Os componentes de terceiros mantêm as próprias licenças: [QRCoder](https://github.com/codebude/QRCoder) (MIT) no Windows e [ZXing](https://github.com/zxing/zxing) (Apache 2.0) no Android.
+O PocketKey é distribuído sob a [licença MIT](LICENSE). Os componentes de terceiros mantêm as próprias licenças: [QRCoder](https://github.com/codebude/QRCoder) (MIT) no Windows e [ZXing](https://github.com/zxing/zxing) (Apache 2.0) no Android.
