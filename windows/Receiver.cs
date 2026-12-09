@@ -90,6 +90,7 @@ internal sealed class Receiver : IDisposable
     internal static IPAddress[] LocalAddresses()
     {
         var addresses = new System.Collections.Generic.List<IPAddress>();
+        var ranked = new System.Collections.Generic.List<Tuple<int, int>>();
         foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
         {
             if (adapter.OperationalStatus != OperationalStatus.Up ||
@@ -99,13 +100,28 @@ internal sealed class Receiver : IDisposable
             foreach (var item in properties.UnicastAddresses)
             {
                 if (item.Address.AddressFamily != AddressFamily.InterNetwork) continue;
-                byte[] bytes = item.Address.GetAddressBytes();
-                if (bytes[0] == 169 && bytes[1] == 254) continue;
-                if (properties.GatewayAddresses.Count > 0) addresses.Insert(0, item.Address);
-                else addresses.Add(item.Address);
+                int rank = Rank(item.Address.GetAddressBytes(), properties.GatewayAddresses.Count > 0);
+                if (rank < 0) continue;
+                ranked.Add(Tuple.Create(rank, addresses.Count));
+                addresses.Add(item.Address);
             }
         }
-        return addresses.ToArray();
+        ranked.Sort();
+        return ranked.ConvertAll(entry => addresses[entry.Item2]).ToArray();
+    }
+
+    /// <summary>
+    /// O Android só aceita endereços de rede local (10/8, 172.16/12, 192.168/16) e de VPN pessoal (100.64/10).
+    /// VPNs como a Radmin se apresentam como placa Ethernet com gateway e endereço público (26.x), e antes ficavam em
+    /// primeiro lugar: o PC escutava num endereço que o celular recusa. Menor número vem primeiro; -1 fica de fora.
+    /// </summary>
+    internal static int Rank(byte[] bytes, bool hasGateway)
+    {
+        bool local = bytes[0] == 10 || (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31) ||
+            (bytes[0] == 192 && bytes[1] == 168);
+        if (local) return hasGateway ? 0 : 1;
+        if (bytes[0] == 100 && bytes[1] >= 64 && bytes[1] <= 127) return 2;
+        return -1;
     }
 
     /// <param name="status">Recebe a chave da mensagem nas tabelas de Strings; a interface mostra no idioma escolhido.</param>

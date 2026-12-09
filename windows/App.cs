@@ -481,6 +481,26 @@ internal sealed class App : Form
             text.Append(part.Item2.Length == 0 ? Strings.T(part.Item1) : Strings.T(part.Item1, part.Item2));
         }
         status.Text = text.ToString();
+        FitStatus();
+    }
+
+    private Font statusFont;
+
+    /// <summary>Avisos longos (Firewall, rede Pública) em alemão ou russo passam de três linhas: a letra diminui em vez de cortar.</summary>
+    private void FitStatus()
+    {
+        if (statusFont == null) statusFont = status.Font;
+        if (status.Width <= 0 || status.Height <= 0) return;
+        float size = statusFont.Size;
+        var flags = TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl;
+        while (size > 8)
+        {
+            using (var probe = new Font(statusFont.FontFamily, size, statusFont.Style))
+                if (TextRenderer.MeasureText(status.Text, probe, new Size(status.Width, int.MaxValue), flags).Height <= status.Height) break;
+            size -= 0.5f;
+        }
+        if (Math.Abs(status.Font.Size - size) > 0.1f)
+            status.Font = Math.Abs(size - statusFont.Size) < 0.1f ? statusFont : new Font(statusFont.FontFamily, size, statusFont.Style);
     }
 
     private void SetStopPaused(bool paused)
@@ -805,6 +825,7 @@ internal sealed class App : Form
             AutoScrollMinSize = new Size(Pixel(324), Pixel(footerY + (wide ? 62 : 114)));
             FitHeading(heading, 21);
             FitHeading(approvalHeading, 21);
+            FitStatus();
         }
         finally { ResumeLayout(); arranging = false; }
     }
@@ -1021,7 +1042,8 @@ internal sealed class App : Form
                 if (receiver != running || approval != null || statusParts.Count != 1) return;
                 string shown = statusParts[0].Item1;
                 if (shown != "AvailablePaired" && shown != "AvailableNew") return;
-                AppendStatus(check.Result == NetworkCheck.Problem.PublicNetwork ? "PublicNetworkWarning" : "FirewallWarning");
+                // O aviso toma o lugar de "Disponível": se ele vale, o celular não vai conseguir conectar mesmo.
+                SetStatus(check.Result == NetworkCheck.Problem.PublicNetwork ? "PublicNetworkWarning" : "FirewallWarning");
             });
         });
     }
