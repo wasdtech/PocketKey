@@ -66,6 +66,9 @@ internal sealed class App : Form
     private bool arranging;
     private bool trayHintShown;
     private int pulseStep;
+    // Momento em que o pedido de pareamento expira sozinho (Environment.TickCount), para a contagem no Recusar.
+    private int approvalDeadline;
+    private int shownApprovalSeconds = -1;
     // Janela em que a pessoa estava antes do pedido de pareamento: o foco volta para ela ao decidir.
     private IntPtr approvalReturnWindow;
     private uint approvalReturnProcess;
@@ -296,6 +299,7 @@ internal sealed class App : Form
         timer.Tick += (sender, args) =>
         {
             UpdateExpiry();
+            UpdateApprovalCountdown();
             if (approval != null && SystemInformation.IsMenuAnimationEnabled && !SystemInformation.HighContrast)
             {
                 // Os pontos entre o celular e o PC pulsam enquanto o pedido espera: uma única animação, como no Android.
@@ -837,6 +841,26 @@ internal sealed class App : Form
         }
     }
 
+    /// <summary>
+    /// Sem resposta em 25 s o pedido é recusado sozinho. A contagem fica no próprio Recusar, que é o que acontece
+    /// quando ela chega a zero, e não ocupa espaço novo na tela de confirmação.
+    /// </summary>
+    private void UpdateApprovalCountdown()
+    {
+        if (approval == null)
+        {
+            if (shownApprovalSeconds < 0) return;
+            shownApprovalSeconds = -1;
+            decline.Text = Strings.T(labels[decline]);
+            decline.Invalidate();
+            return;
+        }
+        int seconds = Math.Max(0, (int)Math.Ceiling((approvalDeadline - Environment.TickCount) / 1000.0));
+        if (seconds == shownApprovalSeconds) return;
+        shownApprovalSeconds = seconds;
+        decline.Text = Strings.T("DeclineIn", seconds);
+        decline.Invalidate();
+    }
     private void UpdateExpiry()
     {
         var running = receiver;
@@ -968,11 +992,38 @@ internal sealed class App : Form
             SetStatus(message);
             if (message == "ReceiverConnected") SetHeading("HeadingConnected");
             if (message == "ReceiverDisconnected") SetHeading("HeadingWaiting");
-        }), (action, text) => !sessionLocked && Keyboard.Type(action, text), code => RequestApproval(running, code),
+        }), (action, text) =>
+        {
+            if (sessionLocked) return Keyboard.Refused;
+            byte reply = Keyboard.Deliver(action, text);
+            if (reply == Keyboard.BlockedByElevatedWindow) Post(() => { if (receiver == running) SetStatus("ElevatedWindow"); });
+            return reply;
+        }, code => RequestApproval(running, code),
             () => Post(() => { if (receiver == running) Pause("ReceiverStopped"); })))
         { IsBackground = true }.Start();
+        WarnAboutNetwork(running, listeningAddress);
         try { store.SaveAddress(listeningAddress); }
         catch (Exception error) { System.Diagnostics.Debug.WriteLine(error); }
+    }
+
+    /// <summary>
+    /// Rede Pública ou Firewall barrando o PocketKey fazem o celular dizer "PC não encontrado" sem que o PC perceba nada.
+    /// A consulta roda fora da interface e o aviso entra depois da mensagem de disponível.
+    /// </summary>
+    private void WarnAboutNetwork(Receiver running, IPAddress address)
+    {
+        string application = Application.ExecutablePath;
+        Task.Run(() => NetworkCheck.Inspect(address, application)).ContinueWith(check =>
+        {
+            if (check.IsFaulted || check.Result == NetworkCheck.Problem.None) return;
+            Post(() =>
+            {
+                if (receiver != running || approval != null || statusParts.Count != 1) return;
+                string shown = statusParts[0].Item1;
+                if (shown != "AvailablePaired" && shown != "AvailableNew") return;
+                AppendStatus(check.Result == NetworkCheck.Problem.PublicNetwork ? "PublicNetworkWarning" : "FirewallWarning");
+            });
+        });
     }
 
     private void ShowInvitation()
@@ -1026,6 +1077,9 @@ internal sealed class App : Form
                 return;
             }
             approval = pending;
+            approvalDeadline = Environment.TickCount + 25000;
+            shownApprovalSeconds = -1;
+            UpdateApprovalCountdown();
             approvalReplaces = store.HasPhone;
             approvalCodeValue = code;
             approvalCode.Text = code;
@@ -1101,9 +1155,16 @@ internal sealed class App : Form
         else Pause("PausedResume");
     }
 
+    // Pausa automática (Windows bloqueado, rede caiu) que se desfaz sozinha quando a causa passa. Uma pausa pelo
+    // botão zera isso: só a pessoa retoma o que ela mesma pausou.
+    private bool resumeOnUnlock;
+    private IPAddress resumeOnAddress;
+
     /// <param name="message">Chave da mensagem de status; null deixa a linha vazia.</param>
     private void Pause(string message)
     {
+        resumeOnUnlock = false;
+        resumeOnAddress = null;
         var running = receiver;
         receiver = null;
         listeningAddress = null;
@@ -1134,17 +1195,38 @@ internal sealed class App : Form
         if (args.Reason == SessionSwitchReason.SessionLock || args.Reason == SessionSwitchReason.SessionLogoff)
         {
             sessionLocked = true;
-            Post(() => Pause("WindowsLocked"));
+            Post(() =>
+            {
+                bool wasRunning = receiver != null || resumeOnUnlock;
+                Pause("WindowsLocked");
+                resumeOnUnlock = wasRunning;
+            });
         }
-        else if (args.Reason == SessionSwitchReason.SessionUnlock) sessionLocked = false;
+        else if (args.Reason == SessionSwitchReason.SessionUnlock)
+        {
+            sessionLocked = false;
+            // Quem bloqueia o PC para sair um minuto não deveria ter de abrir o PocketKey e clicar em Retomar.
+            Post(() => { if (resumeOnUnlock && receiver == null) { resumeOnUnlock = false; StartReceiver(); } });
+        }
     }
 
     private void OnNetworkChanged(object sender, EventArgs args)
     {
         Post(() =>
         {
-            if (listeningAddress != null && Array.IndexOf(Receiver.LocalAddresses(), listeningAddress) < 0)
+            var available = Receiver.LocalAddresses();
+            if (listeningAddress != null && Array.IndexOf(available, listeningAddress) < 0)
+            {
+                var lost = listeningAddress;
                 Pause("NetworkChanged");
+                resumeOnAddress = lost;
+            }
+            // O Wi-Fi caiu e voltou com o mesmo endereço: o celular continua sabendo onde achar o PC.
+            else if (receiver == null && resumeOnAddress != null && !sessionLocked && Array.IndexOf(available, resumeOnAddress) >= 0)
+            {
+                resumeOnAddress = null;
+                StartReceiver();
+            }
         });
     }
 

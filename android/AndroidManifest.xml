@@ -3,6 +3,8 @@
     package="br.com.tecladowifi" android:versionCode="14" android:versionName="0.9.0">
     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Só para dizer por que o PC não respondeu (fora do Wi-Fi, outra rede); não dá acesso a nada além do estado da rede. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />

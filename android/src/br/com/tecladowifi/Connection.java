@@ -158,7 +158,12 @@ final class Connection implements AutoCloseable {
         if (input.readUnsignedByte() != 1) throw new PairingRejected();
     }
 
-    boolean send(int action, String text) throws IOException {
+    /** Resposta do PC: recusado, entregue, ou barrado porque a janela em foco no PC é de administrador (0.9.1+). */
+    static final int REFUSED = 0, DELIVERED = 1, ELEVATED_WINDOW = 2;
+
+    boolean send(int action, String text) throws IOException { return deliver(action, text) == DELIVERED; }
+
+    int deliver(int action, String text) throws IOException {
         byte[] payload = text.getBytes(StandardCharsets.UTF_8);
         if (action == SHORTCUT) {
             if (!shortcuts || payload.length == 0 || payload.length > 16) throw new IllegalArgumentException("Atalho inválido");
@@ -169,7 +174,7 @@ final class Connection implements AutoCloseable {
         output.writeShort(payload.length);
         output.write(payload);
         output.flush();
-        return input.readUnsignedByte() == 1;
+        return input.readUnsignedByte();
     }
 
     boolean tryQueueEdit() {

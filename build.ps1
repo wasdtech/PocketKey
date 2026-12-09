@@ -49,7 +49,7 @@ if ($Target -ne 'Android') {
         '/r:System.IO.Compression.dll', "/resource:$updateCertificate,TecladoWiFi.UpdatePublic.cer", "/resource:$appIcon,TecladoWiFi.Icon.ico",
         "/win32icon:$appIcon", "/win32manifest:$appManifest", $versionInfo,
         (Join-Path $project 'windows/App.cs'), (Join-Path $project 'windows/Strings.cs'), (Join-Path $project 'windows/Receiver.cs'),
-        (Join-Path $project 'windows/Keyboard.cs'), (Join-Path $project 'windows/PairingStore.cs'),
+        (Join-Path $project 'windows/Keyboard.cs'), (Join-Path $project 'windows/PairingStore.cs'), (Join-Path $project 'windows/NetworkCheck.cs'),
         (Join-Path $project 'windows/OfflineUpdate.cs'), (Join-Path $project 'windows/WindowsUpdate.cs'))
     Invoke-BuildTool $compiler @appArguments
     $wixPackage = Get-VerifiedDependency $work 'wix.5.0.2.zip'

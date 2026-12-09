@@ -104,7 +104,7 @@ internal static class WindowsUpdate
     internal static void Launch(string installer)
     {
         string executable = Path.Combine(Environment.SystemDirectory, "msiexec.exe");
-        Process.Start(new ProcessStartInfo(executable, "/i \"" + installer + "\" /norestart") { UseShellExecute = false });
+        Process.Start(new ProcessStartInfo(executable, "/i \"" + installer + "\" /norestart POCKETKEY_RELAUNCH=1") { UseShellExecute = false });
     }
 
     internal static void ValidateInstaller(OfflineUpdate update)

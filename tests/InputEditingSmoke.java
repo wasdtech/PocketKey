@@ -26,6 +26,22 @@ public final class InputEditingSmoke {
         require(edit.backspaces == 1 && edit.insertion.equals("a"), "ordinary autocorrection changed");
         edit = LiveTextEdit.between("A🙂", "Aç");
         require(edit.backspaces == 1 && edit.insertion.equals("ç"), "surrogate pair split");
+        String thumbs = "👍", medium = "🏽", heart = "❤️";
+        String family = "👨‍👩‍👧";
+        edit = LiveTextEdit.between("ok " + thumbs + medium, "ok ");
+        require(edit.backspaces == 1 && edit.insertion.isEmpty(), "skin tone emoji must be one Backspace");
+        edit = LiveTextEdit.between("a" + family, "a");
+        require(edit.backspaces == 1, "ZWJ family must be one Backspace");
+        edit = LiveTextEdit.between(heart, "");
+        require(edit.backspaces == 1, "emoji with variation selector must be one Backspace");
+        edit = LiveTextEdit.between("x" + thumbs, "x" + thumbs + medium);
+        require(edit.backspaces == 1 && edit.insertion.equals(thumbs + medium), "added skin tone must resend the whole emoji");
+        edit = LiveTextEdit.between(thumbs + medium, thumbs);
+        require(edit.backspaces == 1 && edit.insertion.equals(thumbs), "removed skin tone must resend the base emoji");
+        edit = LiveTextEdit.between("Café", "Cafe");
+        require(edit.backspaces == 1 && edit.insertion.equals("e"), "combining accent belongs to its letter");
+        require(LiveTextEdit.lastStart("ok " + thumbs + medium) == 3, "Erase must remove the whole emoji");
+        require(LiveTextEdit.lastStart("") == 0 && LiveTextEdit.count("a" + family + heart) == 3, "grapheme count");
         require(LiveTextEdit.between("", "ç").backspaces == 0, "empty context modified previous field");
         System.out.println("Review draft, uncertain delivery, UTF-8 limit and live edits OK.");
     }

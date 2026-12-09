@@ -27,6 +27,12 @@
       </Directory>
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder" />
+    <!-- Atualização pedida pelo próprio app (POCKETKEY_RELAUNCH=1): o PocketKey fechou para o MSI trocar os arquivos
+         e abre de novo no fim, sem a pessoa procurar o atalho. Instalação manual e remoção não abrem nada. -->
+    <CustomAction Id="RelaunchPocketKey" FileRef="DesktopExe" ExeCommand="" Return="asyncNoWait" />
+    <InstallExecuteSequence>
+      <Custom Action="RelaunchPocketKey" After="InstallFinalize" Condition="POCKETKEY_RELAUNCH = &quot;1&quot; AND NOT (REMOVE ~= &quot;ALL&quot;)" />
+    </InstallExecuteSequence>
     <Feature Id="MainFeature" Title="PocketKey">
       <ComponentRef Id="DesktopApplication" />
     </Feature>
