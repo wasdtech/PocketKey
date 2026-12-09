@@ -50,6 +50,95 @@ internal static class Keyboard
 
     internal static bool IsShortcut(string name) { return Shortcuts.ContainsKey(name); }
 
+    /// <summary>Resposta a um quadro de texto ou tecla: recusado, entregue ou barrado por uma janela de administrador.</summary>
+    internal const byte Refused = 0, Delivered = 1, BlockedByElevatedWindow = 2, WindowsLocked = 3;
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint access, bool inherit, uint process);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentProcess();
+
+    [DllImport("kernel32.dll")]
+    private static extern bool CloseHandle(IntPtr handle);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool GetTokenInformation(IntPtr token, int type, IntPtr buffer, int size, out int needed);
+
+    [DllImport("advapi32.dll")]
+    private static extern IntPtr GetSidSubAuthorityCount(IntPtr sid);
+
+    [DllImport("advapi32.dll")]
+    private static extern IntPtr GetSidSubAuthority(IntPtr sid, uint index);
+
+    /// <summary>
+    /// Digita o quadro e diz se chegou. O Windows descarta em silêncio a digitação simulada destinada a uma janela
+    /// aberta como administrador (UIPI): o SendInput diz que entregou e nada aparece. Por isso a janela em foco é
+    /// conferida antes, e o celular é avisado de verdade em vez de mostrar "entregue".
+    /// </summary>
+    internal static byte Deliver(byte action, string text)
+    {
+        if (ForegroundAboveUs()) return BlockedByElevatedWindow;
+        return Type(action, text) ? Delivered : Refused;
+    }
+
+    /// <summary>Verdadeiro se a janela em foco roda com integridade acima da do PocketKey, que então não alcança ela.</summary>
+    internal static bool ForegroundAboveUs()
+    {
+        IntPtr window = GetForegroundWindow();
+        if (window == IntPtr.Zero) return false;
+        uint process;
+        GetWindowThreadProcessId(window, out process);
+        if (process == 0) return false;
+        int ours = IntegrityOf(GetCurrentProcess(), false);
+        if (ours < 0) return false;
+        IntPtr handle = OpenProcess(0x1000 /* PROCESS_QUERY_LIMITED_INFORMATION */, false, process);
+        if (handle == IntPtr.Zero) return false;
+        try
+        {
+            // Sem acesso ao token de um processo do mesmo usuário, ele está elevado: o token de administrador
+            // não concede leitura a um processo comum.
+            int theirs = IntegrityOf(handle, true);
+            return theirs > ours;
+        }
+        finally { CloseHandle(handle); }
+    }
+
+    /// <returns>RID do nível de integridade (0x2000 médio, 0x3000 alto), int.MaxValue se negado e assumido alto, ou -1.</returns>
+    private static int IntegrityOf(IntPtr process, bool deniedMeansElevated)
+    {
+        IntPtr token;
+        if (!OpenProcessToken(process, 0x0008 /* TOKEN_QUERY */, out token))
+            return deniedMeansElevated && Marshal.GetLastWin32Error() == 5 ? int.MaxValue : -1;
+        IntPtr buffer = IntPtr.Zero;
+        try
+        {
+            int needed;
+            GetTokenInformation(token, 25 /* TokenIntegrityLevel */, IntPtr.Zero, 0, out needed);
+            if (needed <= 0) return -1;
+            buffer = Marshal.AllocHGlobal(needed);
+            if (!GetTokenInformation(token, 25, buffer, needed, out needed)) return -1;
+            IntPtr sid = Marshal.ReadIntPtr(buffer);
+            int count = Marshal.ReadByte(GetSidSubAuthorityCount(sid));
+            if (count == 0) return -1;
+            return Marshal.ReadInt32(GetSidSubAuthority(sid, (uint)(count - 1)));
+        }
+        finally
+        {
+            if (buffer != IntPtr.Zero) Marshal.FreeHGlobal(buffer);
+            CloseHandle(token);
+        }
+    }
+
     internal static bool Type(byte action, string text)
     {
         if (action == 4)

@@ -51,6 +51,8 @@ public final class SmokeClient {
                     || !client.send(Connection.SHORTCUT, "CTRL_Y")) throw new AssertionError("cut/redo unavailable");
             if (!client.send(0, "digitação, ç e ação 🙂") || !client.send(1, "") || !client.send(2, "") ||
                     !client.send(3, "") || client.send(0, "RECUSE")) throw new AssertionError("wrong acknowledgment");
+            if (client.deliver(0, "ADMIN") != Connection.ELEVATED_WINDOW) throw new AssertionError("elevated window not reported");
+            if (client.deliver(0, "BLOQUEADO") != Connection.WINDOWS_LOCKED) throw new AssertionError("locked PC not reported");
             ReviewDraft draft = new ReviewDraft();
             draft.edit("Cafe\u0301 👩🏽‍💻\r\nlinha 2");
             var submission = draft.prepare();
@@ -58,6 +60,8 @@ public final class SmokeClient {
             if (!draft.text().isEmpty() || !client.send(Connection.SHORTCUT, "TAB") ||
                     !client.send(Connection.SHORTCUT, "CTRL_Z")) throw new AssertionError("new input rejected");
         }
+        silentPeerDoesNotBlock(pc);
+        newSessionReplacesOld(pc);
         rejectFrame(pc, new byte[]{0, 64, 1});
         rejectFrame(pc, new byte[]{9, 0, 0});
         rejectFrame(pc, new byte[]{0, 0, 1, (byte) 0xff});
@@ -86,6 +90,33 @@ public final class SmokeClient {
         }
         rejectReconnect(pc);
         System.out.println("QR, approval, invite expiry and reuse, TLS pin, restart, revocation and input checks OK");
+    }
+
+    /** Sockets que conectam e não falam nada não podem atrasar o celular legítimo. */
+    private static void silentPeerDoesNotBlock(TrustedPc pc) throws Exception {
+        var silent = new java.util.ArrayList<java.net.Socket>();
+        try {
+            for (int i = 0; i < 3; i++) silent.add(new java.net.Socket(pc.address, 39483));
+            long start = System.nanoTime();
+            try (var client = new Connection()) {
+                client.reconnect(pc);
+                if (!client.send(3, "")) throw new AssertionError("session behind silent peers rejected");
+            }
+            if (System.nanoTime() - start > 1_500_000_000L) throw new AssertionError("silent peers delayed the phone");
+        } finally {
+            for (var socket : silent) socket.close();
+        }
+    }
+
+    /** O mesmo celular reconectando (outra rede, app reaberto) assume a sessão; a antiga é encerrada. */
+    private static void newSessionReplacesOld(TrustedPc pc) throws Exception {
+        try (var old = new Connection(); var fresh = new Connection()) {
+            old.reconnect(pc);
+            if (!old.send(3, "")) throw new AssertionError("first session rejected");
+            fresh.reconnect(pc);
+            if (!fresh.send(3, "")) throw new AssertionError("replacement session rejected");
+            expectClosed(old);
+        }
     }
 
     private static void oldClientToCurrentReceiver(TrustedPc pc) throws Exception {

@@ -15,6 +15,14 @@ final class QrFrameDecoder {
         return center != null ? center : read(frame, width, height, 0, 0, width, height);
     }
 
+    /** Só o centro do quadro, onde o QR fica quando a pessoa mira: a leitura mais barata, para a maioria dos quadros. */
+    static String decodeCenter(byte[] frame, int width, int height) {
+        if (frame == null || width < 32 || height < 32 || (long) width * height > frame.length) return null;
+        int marginX = width / 8;
+        int marginY = height / 8;
+        return read(frame, width, height, marginX, marginY, width - 2 * marginX, height - 2 * marginY);
+    }
+
     private static String read(byte[] frame, int width, int height, int left, int top, int cropWidth, int cropHeight) {
         PlanarYUVLuminanceSource image = new PlanarYUVLuminanceSource(frame, width, height,
                 left, top, cropWidth, cropHeight, false);

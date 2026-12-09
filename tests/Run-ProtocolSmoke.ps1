@@ -35,9 +35,9 @@ $errors
 $review = 'Cafe' + [char]0x0301 + ' ' + [char]::ConvertFromUtf32(0x1F469) + [char]::ConvertFromUtf32(0x1F3FD) + [char]0x200D + [char]::ConvertFromUtf32(0x1F4BB) + "`nlinha 2"
 $expected = @('0:ZGlnaXRhw6fDo28sIMOnIGUgYcOnw6NvIPCfmYI=', '1:', '2:',
     ('0:' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($review))),
-    '4:VEFC', '4:Q1RSTF9a', '4:Q1RSTF9Y', '4:Q1RSTF9Z', '0:cmVjb25lY3RvdQ==', 'LEGACY FALLBACK OK', 'RESTART OK')
+    '4:VEFC', '4:Q1RSTF9a', '4:Q1RSTF9Y', '4:Q1RSTF9Z', '0:cmVjb25lY3RvdQ==', '0:QURNSU4=', '0:QkxPUVVFQURP', 'LEGACY FALLBACK OK', 'RESTART OK')
 if ($clientStatus -or !$server.HasExited -or $server.ExitCode -or $errors -or
     @($expected | Where-Object { $_ -cnotin $received }).Count -or
-    @($received | Where-Object { $_ -match '^[0124]:' }).Count -ne 10) {
+    @($received | Where-Object { $_ -match '^[0124]:' }).Count -ne 12) {
     throw 'Falha no teste de protocolo.'
 }

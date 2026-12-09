@@ -122,7 +122,7 @@ internal static class SmokeServer
         var thread = new Thread(() => receiver.Run(Console.WriteLine, (action, text) =>
         {
             Console.WriteLine(action + ":" + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(text)));
-            return text != "RECUSE";
+            return text == "RECUSE" ? Keyboard.Refused : text == "ADMIN" ? Keyboard.BlockedByElevatedWindow : text == "BLOQUEADO" ? Keyboard.WindowsLocked : Keyboard.Delivered;
         }, approve)) { IsBackground = true };
         thread.Start();
         return thread;

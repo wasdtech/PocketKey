@@ -52,8 +52,20 @@ public final class MainActivity extends Activity {
     private final Runnable backgroundTimeout = () -> {
         if (connection == null) return;
         closeConnection();
+        // Fechou por inatividade, não por escolha: ao voltar para o app a sessão é refeita sem outro toque.
+        resumeOnReturn = remembered != null;
         showHome(T("BackgroundTimeout"));
     };
+    private boolean visible;
+    private boolean resumeOnReturn;
+    private boolean autoReconnected;
+    private long shownAt;
+    /** Texto mascarado e fora do estado salvo, para digitar senhas no PC sem que apareçam na tela do celular. */
+    private boolean passwordMode;
+    /** Um aviso (janela de administrador, tecla recusada) está na linha de status e sai na próxima entrega. */
+    private volatile boolean deliveryWarning;
+    private int qrFrames;
+    private long lastQrFrame;
     /** What the system Back gesture does on the current screen; null leaves the app. */
     private Runnable onBack;
     private Dialog keysSheet;
@@ -73,7 +85,9 @@ public final class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putBoolean("reviewMode", reviewMode);
-        state.putString("draft", draft.text());
+        state.putBoolean("passwordMode", passwordMode);
+        // No modo senha o rascunho não vai para o estado salvo, que o sistema guarda fora do app.
+        if (!passwordMode) state.putString("draft", draft.text());
     }
 
     @Override public void onConfigurationChanged(android.content.res.Configuration config) {
@@ -101,6 +115,7 @@ public final class MainActivity extends Activity {
         if (state != null) {
             // Se o sistema matou o processo em segundo plano, o rascunho do Revisar volta com o app.
             reviewMode = state.getBoolean("reviewMode", false);
+            passwordMode = state.getBoolean("passwordMode", false);
             String saved = state.getString("draft");
             if (saved != null) draft.edit(saved);
         }
@@ -202,7 +217,10 @@ public final class MainActivity extends Activity {
         parent.addView(row);
     }
 
-    private void showHome(String message) {
+    private void showHome(String message) { showHome(message, false); }
+
+    /** @param retry depois de uma falha, o botão do PC salvo vira "Tentar de novo", a ação que a mensagem pede. */
+    private void showHome(String message, boolean retry) {
         // A dropped connection must not leave the key sheet floating over the home screen.
         if (keysSheet != null) { keysSheet.dismiss(); keysSheet = null; }
         stopCamera();
@@ -251,7 +269,7 @@ public final class MainActivity extends Activity {
             ready.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             details.addView(ready);
             saved.addView(details);
-            Button connectButton = button(T("ConnectMyPc"), () -> connect(null, remembered), true);
+            Button connectButton = button(retry ? T("TryAgain") : T("ConnectMyPc"), () -> connect(null, remembered), true);
             connectButton.setTextSize(17);
             saved.addView(connectButton);
             LinearLayout.LayoutParams cardSpace = new LinearLayout.LayoutParams(-1, -2);
@@ -337,8 +355,10 @@ public final class MainActivity extends Activity {
         return steps;
     }
 
-    private void showProblem(String message) {
-        showHome(message);
+    private void showProblem(String message) { showProblem(message, false); }
+
+    private void showProblem(String message, boolean retry) {
+        showHome(message, retry);
         status.setTextColor(PocketStyle.ALERT);
     }
 
@@ -418,6 +438,9 @@ public final class MainActivity extends Activity {
             if (settings.getSupportedPreviewFormats() != null && settings.getSupportedPreviewFormats().contains(ImageFormat.NV21)) {
                 settings.setPreviewFormat(ImageFormat.NV21);
             }
+            // Um QR na tela do PC lê bem em 1280x720; quadros maiores só pesam em aparelhos modestos.
+            Camera.Size light = lightPreviewSize(settings.getSupportedPreviewSizes());
+            if (light != null) settings.setPreviewSize(light.width, light.height);
             camera.setParameters(settings);
             camera.setDisplayOrientation(90);
             camera.setPreviewDisplay(holder);
@@ -430,12 +453,33 @@ public final class MainActivity extends Activity {
         }
     }
 
+    /** Maior tamanho de prévia que cabe em 1280x720, ou null para manter o padrão da câmera. */
+    private static Camera.Size lightPreviewSize(java.util.List<Camera.Size> sizes) {
+        if (sizes == null) return null;
+        Camera.Size best = null;
+        for (Camera.Size size : sizes) {
+            int longSide = Math.max(size.width, size.height), shortSide = Math.min(size.width, size.height);
+            if (longSide > 1280 || shortSide > 720 || shortSide < 320) continue;
+            if (best == null || size.width * size.height > best.width * best.height) best = size;
+        }
+        return best;
+    }
+
     private void requestQrFrame(Camera source, int width, int height) {
         if (camera != source || qrWorker.isShutdown()) return;
+        // No máximo uns oito quadros por segundo: o QR fica parado na tela, e decodificar sem pausa esquenta o aparelho.
+        long wait = Math.max(0, 120 - (android.os.SystemClock.uptimeMillis() - lastQrFrame));
+        if (wait > 0) {
+            idle.postDelayed(() -> requestQrFrame(source, width, height), wait);
+            return;
+        }
+        lastQrFrame = android.os.SystemClock.uptimeMillis();
+        // O quadro inteiro (QR fora do centro ou longe) entra a cada três tentativas; nas outras, só o centro.
+        boolean full = ++qrFrames % 3 == 0;
         source.setOneShotPreviewCallback((bytes, current) -> {
             if (camera != current || qrWorker.isShutdown()) return;
             qrWorker.execute(() -> {
-                String code = QrFrameDecoder.decode(bytes, width, height);
+                String code = full ? QrFrameDecoder.decode(bytes, width, height) : QrFrameDecoder.decodeCenter(bytes, width, height);
                 runOnUiThread(() -> {
                     if (camera != current) return;
                     if (code == null || !startPairingFromCode(code)) {
@@ -598,10 +642,58 @@ public final class MainActivity extends Activity {
             } catch (SSLHandshakeException error) {
                 failed(pending, T("IdentityFailed"));
             } catch (Exception error) {
-                failed(pending, invitation == null
-                        ? T("PcNotFound", pc.address) : T("PairingFailed"));
+                failed(pending, unreachable(pc.address, error), invitation == null);
             }
         });
+    }
+
+    /**
+     * Por que o PC não respondeu. "PC não encontrado" servia para seis causas; cada uma pede outra ação: ligar o
+     * Wi-Fi, trocar de rede, abrir o PocketKey no PC, ou liberar a rede Privada e o Firewall no Windows.
+     */
+    private String unreachable(String address, Exception error) {
+        String network = networkProblem(address);
+        if (network != null) return network;
+        String detail = String.valueOf(error.getMessage());
+        // ECONNREFUSED: o PC respondeu, mas nada escuta na porta (PocketKey fechado ou pausado).
+        if (error instanceof java.net.ConnectException && (detail.contains("ECONNREFUSED") || detail.contains("refused")))
+            return T("PcRefused", address);
+        return T("PcNoAnswer", address);
+    }
+
+    /** Problema do lado do celular: fora do Wi-Fi ou num Wi-Fi de outra faixa. Null quando não dá para afirmar. */
+    private String networkProblem(String address) {
+        try {
+            // Tailscale e CGNAT (100.64/10) chegam ao PC por túnel, de qualquer rede.
+            if (address.startsWith("100.")) return null;
+            android.net.ConnectivityManager manager = getSystemService(android.net.ConnectivityManager.class);
+            if (manager == null) return null;
+            android.net.Network active = manager.getActiveNetwork();
+            android.net.NetworkCapabilities capabilities = active == null ? null : manager.getNetworkCapabilities(active);
+            if (capabilities != null && capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)) return null;
+            if (capabilities == null || !(capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+                    || capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET))) return T("NoWifi");
+            android.net.LinkProperties link = manager.getLinkProperties(active);
+            if (link == null) return null;
+            byte[] pc = java.net.InetAddress.getByName(address).getAddress();
+            String phone = null;
+            for (android.net.LinkAddress item : link.getLinkAddresses()) {
+                if (!(item.getAddress() instanceof java.net.Inet4Address)) continue;
+                if (sameSubnet(item.getAddress().getAddress(), pc, item.getPrefixLength())) return null;
+                phone = item.getAddress().getHostAddress();
+            }
+            return phone == null ? null : T("OtherNetwork", phone, address);
+        } catch (Exception error) {
+            return null;
+        }
+    }
+
+    private static boolean sameSubnet(byte[] a, byte[] b, int prefix) {
+        for (int bit = 0; bit < Math.min(prefix, 32); bit++) {
+            int mask = 0x80 >> (bit % 8);
+            if ((a[bit / 8] & mask) != (b[bit / 8] & mask)) return false;
+        }
+        return true;
     }
 
     private void showWaitingForApproval(String confirmationCode) {
@@ -638,8 +730,26 @@ public final class MainActivity extends Activity {
         instructions.setTextSize(16);
         instructions.setTextColor(PocketStyle.MUTED);
         instructions.setGravity(Gravity.CENTER);
-        instructions.setPadding(0, dp(16), 0, dp(16));
+        instructions.setPadding(0, dp(16), 0, dp(4));
         layout.addView(instructions);
+        // O PC recusa sozinho depois de 25 s; a contagem diz quanto tempo resta para ir até ele.
+        TextView countdown = new TextView(this);
+        countdown.setTextSize(15);
+        countdown.setTextColor(PocketStyle.MUTED);
+        countdown.setGravity(Gravity.CENTER);
+        countdown.setPadding(0, 0, 0, dp(16));
+        layout.addView(countdown);
+        long deadline = android.os.SystemClock.uptimeMillis() + 25_000;
+        LinearLayout owner = layout;
+        Runnable tick = new Runnable() {
+            @Override public void run() {
+                if (layout != owner) return;
+                int seconds = (int) Math.max(0, Math.ceil((deadline - android.os.SystemClock.uptimeMillis()) / 1000.0));
+                countdown.setText(T("ApprovalTimeLeft", seconds));
+                if (seconds > 0) idle.postDelayed(this, 1000);
+            }
+        };
+        tick.run();
         addFlexibleSpace();
     }
 
@@ -667,8 +777,11 @@ public final class MainActivity extends Activity {
         editor.setId(View.generateViewId());
         editor.setTextColor(PocketStyle.TEXT);
         editor.setHintTextColor(PocketStyle.MUTED);
-        editor.setHint(reviewMode ? T("ReviewHint") : T("LiveHint"));
-        editor.setInputType(android.text.InputType.TYPE_CLASS_TEXT |
+        editor.setHint(passwordMode ? T("PasswordHint") : reviewMode ? T("ReviewHint") : T("LiveHint"));
+        // Modo senha: o texto aparece como pontos e o teclado do celular não sugere nem guarda nada.
+        editor.setInputType(passwordMode
+                ? android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                : android.text.InputType.TYPE_CLASS_TEXT |
                 android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         // O que se digita para o PC (muitas vezes uma senha) não deve alimentar o dicionário do teclado do celular,
         // e o preenchimento automático não pode inserir texto que iria direto para o PC. Sugestões continuam.
@@ -683,7 +796,7 @@ public final class MainActivity extends Activity {
         editor.setMinHeight(dp(84));
         editor.setMaxLines(4);
         TextView fieldLabel = new TextView(this);
-        fieldLabel.setText(reviewMode ? T("Draft") : T("LiveTyping"));
+        fieldLabel.setText(passwordMode ? T("PasswordField") : reviewMode ? T("Draft") : T("LiveTyping"));
         fieldLabel.setTextColor(PocketStyle.MUTED);
         fieldLabel.setTextSize(14);
         fieldLabel.setPadding(dp(12), dp(10), dp(12), 0);
@@ -697,7 +810,18 @@ public final class MainActivity extends Activity {
         else configureLiveEditing();
         if (connection != null && connection.supportsShortcuts())
             layout.addView(PocketStyle.centerIcon(PocketStyle.icon(button(T("PcKeys"), this::showRemoteKeys), "keyboard", false)));
+        layout.addView(PocketStyle.alignStart(PocketStyle.icon(quietButton(
+                passwordMode ? T("LeavePasswordMode") : T("PasswordMode"), this::togglePasswordMode), "lock", false)));
         layout.addView(quietButton(T("Disconnect"), this::disconnect));
+    }
+
+    private void togglePasswordMode() {
+        if (draft.sending()) return;
+        passwordMode = !passwordMode;
+        // O que foi digitado como senha não fica visível ao sair do modo.
+        if (!passwordMode && reviewMode) draft.edit("");
+        resetLiveContext();
+        showKeyboard();
     }
 
     private void changeMode(boolean review) {
@@ -732,7 +856,7 @@ public final class MainActivity extends Activity {
         Button erase = button(T("Erase"), () -> {
             Editable text = editor.getText();
             if (text.length() == 0) enqueue(1, "");
-            else text.delete(Character.offsetByCodePoints(text, text.length(), -1), text.length());
+            else text.delete(LiveTextEdit.lastStart(text), text.length());
         });
         addActions(PocketStyle.icon(enter, "enter", true), PocketStyle.icon(erase, "erase", true),
                 PocketStyle.icon(button(T("NewField"), this::resetLiveContext), "plus", true));
@@ -774,20 +898,22 @@ public final class MainActivity extends Activity {
         status.setText(T("Sending"));
         network.execute(() -> {
             if (connection != target) return;
-            boolean accepted;
+            int reply;
             try {
-                accepted = target.send(0, submission.text);
+                reply = target.deliver(0, submission.text);
             } catch (Exception error) {
                 failed(target, T("DeliveryUnconfirmed"));
                 return;
             }
+            boolean accepted = reply == Connection.DELIVERED;
             runOnUiThread(() -> {
                 if (connection != target) return;
                 draft.complete(submission, accepted);
                 editor.setEnabled(true);
                 sendButton.setEnabled(true);
                 if (accepted) editor.setText("");
-                status.setText(accepted ? T("TextSent") : T("PartialSend"));
+                status.setText(accepted ? T("TextSent") : reply == Connection.ELEVATED_WINDOW ? T("ElevatedWindow") : reply == Connection.WINDOWS_LOCKED ? T("PcLocked") : T("PartialSend"));
+                status.setTextColor(accepted ? PocketStyle.MUTED : PocketStyle.ALERT);
             });
         });
     }
@@ -938,25 +1064,78 @@ public final class MainActivity extends Activity {
     private boolean send(Connection current, int action, String text) {
         if (current != connection) return false;
         try {
-            if (current.send(action, text)) return true;
-            failed(current, T("TypingRefused"));
+            int reply = current.deliver(action, text);
+            if (reply == Connection.DELIVERED) {
+                if (deliveryWarning && action != 3) clearDeliveryWarning(current);
+                return true;
+            }
+            notDelivered(current, reply);
         } catch (Exception error) {
-            failed(current, action == 3 ? T("HeartbeatLost") : T("ConnectionClosed"));
+            lost(current, action == 3 ? T("HeartbeatLost") : T("ConnectionClosed"));
         }
         return false;
     }
 
-    private void failed(Connection current, String message) {
+    /**
+     * O PC recebeu, mas não digitou: janela de administrador em foco ou Ctrl/Alt/Win presos lá. A sessão continua;
+     * o campo Ao vivo recomeça vazio para não mostrar texto que o PC não tem.
+     */
+    private void notDelivered(Connection current, int reply) {
+        deliveryWarning = true;
+        runOnUiThread(() -> {
+            if (connection != current || !paired) return;
+            resetLiveContext();
+            status.setText(reply == Connection.ELEVATED_WINDOW ? T("ElevatedWindow")
+                    : reply == Connection.WINDOWS_LOCKED ? T("PcLocked") : T("TypingRefused"));
+            status.setTextColor(PocketStyle.ALERT);
+        });
+    }
+
+    private void clearDeliveryWarning(Connection current) {
+        deliveryWarning = false;
+        runOnUiThread(() -> {
+            if (connection != current || !paired || editor == null) return;
+            status.setText(T("ConnectedToPc"));
+            status.setTextColor(PocketStyle.MUTED);
+        });
+    }
+
+    private void failed(Connection current, String message) { failed(current, message, false); }
+
+    private void failed(Connection current, String message, boolean retry) {
         current.close();
         runOnUiThread(() -> {
             if (connection != current) return;
             connection = null;
             paired = false;
-            showProblem(message);
+            showProblem(message, retry && remembered != null);
+        });
+    }
+
+    /**
+     * Uma sessão que funcionava caiu. Em segundo plano o Android pode congelar o app e o heartbeat falha; ao voltar,
+     * a sessão é refeita uma vez sozinha em vez de mostrar um erro que a pessoa resolveria com um toque.
+     */
+    private void lost(Connection current, String message) {
+        current.close();
+        runOnUiThread(() -> {
+            if (connection != current) return;
+            connection = null;
+            paired = false;
+            TrustedPc pc = remembered;
+            boolean justReturned = visible && android.os.SystemClock.uptimeMillis() - shownAt < 4000;
+            if (pc != null && !visible) {
+                resumeOnReturn = true;
+                showProblem(message, true);
+            } else if (pc != null && justReturned && !autoReconnected) {
+                autoReconnected = true;
+                connect(null, pc);
+            } else showProblem(message, pc != null);
         });
     }
 
     private void disconnect() {
+        resumeOnReturn = false;
         closeConnection();
         showHome(remembered == null ? T("ScanToConnect") : T("PhoneDisconnected"));
     }
@@ -981,9 +1160,18 @@ public final class MainActivity extends Activity {
     @Override protected void onStart() {
         super.onStart();
         idle.removeCallbacks(backgroundTimeout);
+        visible = true;
+        shownAt = android.os.SystemClock.uptimeMillis();
+        autoReconnected = false;
+        if (resumeOnReturn && remembered != null && connection == null && preview == null) {
+            resumeOnReturn = false;
+            autoReconnected = true;
+            connect(null, remembered);
+        }
     }
 
     @Override protected void onStop() {
+        visible = false;
         // A quick trip to another app (copying a password, reading a message) keeps the session;
         // a longer absence still closes it, so a forgotten phone does not stay connected.
         if (connection != null) idle.postDelayed(backgroundTimeout, BACKGROUND_GRACE_MS);
