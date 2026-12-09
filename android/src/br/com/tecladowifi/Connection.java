@@ -159,7 +159,7 @@ final class Connection implements AutoCloseable {
     }
 
     /** Resposta do PC: recusado, entregue, ou barrado porque a janela em foco no PC é de administrador (0.9.1+). */
-    static final int REFUSED = 0, DELIVERED = 1, ELEVATED_WINDOW = 2;
+    static final int REFUSED = 0, DELIVERED = 1, ELEVATED_WINDOW = 2, WINDOWS_LOCKED = 3;
 
     boolean send(int action, String text) throws IOException { return deliver(action, text) == DELIVERED; }
 

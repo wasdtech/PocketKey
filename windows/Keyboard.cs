@@ -51,7 +51,7 @@ internal static class Keyboard
     internal static bool IsShortcut(string name) { return Shortcuts.ContainsKey(name); }
 
     /// <summary>Resposta a um quadro de texto ou tecla: recusado, entregue ou barrado por uma janela de administrador.</summary>
-    internal const byte Refused = 0, Delivered = 1, BlockedByElevatedWindow = 2;
+    internal const byte Refused = 0, Delivered = 1, BlockedByElevatedWindow = 2, WindowsLocked = 3;
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();

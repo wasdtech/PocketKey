@@ -994,7 +994,7 @@ internal sealed class App : Form
             if (message == "ReceiverDisconnected") SetHeading("HeadingWaiting");
         }), (action, text) =>
         {
-            if (sessionLocked) return Keyboard.Refused;
+            if (sessionLocked) return Keyboard.WindowsLocked;
             byte reply = Keyboard.Deliver(action, text);
             if (reply == Keyboard.BlockedByElevatedWindow) Post(() => { if (receiver == running) SetStatus("ElevatedWindow"); });
             return reply;
@@ -1155,15 +1155,13 @@ internal sealed class App : Form
         else Pause("PausedResume");
     }
 
-    // Pausa automática (Windows bloqueado, rede caiu) que se desfaz sozinha quando a causa passa. Uma pausa pelo
-    // botão zera isso: só a pessoa retoma o que ela mesma pausou.
-    private bool resumeOnUnlock;
+    // Pausa automática da rede que caiu, desfeita sozinha quando o mesmo endereço volta. Uma pausa pelo botão zera
+    // isso: só a pessoa retoma o que ela mesma pausou.
     private IPAddress resumeOnAddress;
 
     /// <param name="message">Chave da mensagem de status; null deixa a linha vazia.</param>
     private void Pause(string message)
     {
-        resumeOnUnlock = false;
         resumeOnAddress = null;
         var running = receiver;
         receiver = null;
@@ -1192,21 +1190,34 @@ internal sealed class App : Form
 
     private void OnSessionSwitch(object sender, SessionSwitchEventArgs args)
     {
-        if (args.Reason == SessionSwitchReason.SessionLock || args.Reason == SessionSwitchReason.SessionLogoff)
+        if (args.Reason == SessionSwitchReason.SessionLogoff)
         {
+            sessionLocked = true;
+            Post(() => Pause("WindowsLocked"));
+        }
+        else if (args.Reason == SessionSwitchReason.SessionLock)
+        {
+            // O receptor continua aberto, mas não digita: o Windows não deixa digitar na tela de bloqueio. O celular
+            // recebe a resposta "PC bloqueado" e volta a digitar sozinho quando a pessoa desbloqueia.
             sessionLocked = true;
             Post(() =>
             {
-                bool wasRunning = receiver != null || resumeOnUnlock;
-                Pause("WindowsLocked");
-                resumeOnUnlock = wasRunning;
+                ResolveApproval(false);
+                if (receiver != null) receiver.CancelInvitation();
+                SetQr(null);
             });
         }
         else if (args.Reason == SessionSwitchReason.SessionUnlock)
         {
             sessionLocked = false;
-            // Quem bloqueia o PC para sair um minuto não deveria ter de abrir o PocketKey e clicar em Retomar.
-            Post(() => { if (resumeOnUnlock && receiver == null) { resumeOnUnlock = false; StartReceiver(); } });
+            Post(() =>
+            {
+                if (receiver == null && resumeOnAddress != null && Array.IndexOf(Receiver.LocalAddresses(), resumeOnAddress) >= 0)
+                {
+                    resumeOnAddress = null;
+                    StartReceiver();
+                }
+            });
         }
     }
 

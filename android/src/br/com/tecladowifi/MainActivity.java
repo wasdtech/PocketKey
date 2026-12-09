@@ -912,7 +912,7 @@ public final class MainActivity extends Activity {
                 editor.setEnabled(true);
                 sendButton.setEnabled(true);
                 if (accepted) editor.setText("");
-                status.setText(accepted ? T("TextSent") : reply == Connection.ELEVATED_WINDOW ? T("ElevatedWindow") : T("PartialSend"));
+                status.setText(accepted ? T("TextSent") : reply == Connection.ELEVATED_WINDOW ? T("ElevatedWindow") : reply == Connection.WINDOWS_LOCKED ? T("PcLocked") : T("PartialSend"));
                 status.setTextColor(accepted ? PocketStyle.MUTED : PocketStyle.ALERT);
             });
         });
@@ -1085,7 +1085,8 @@ public final class MainActivity extends Activity {
         runOnUiThread(() -> {
             if (connection != current || !paired) return;
             resetLiveContext();
-            status.setText(reply == Connection.ELEVATED_WINDOW ? T("ElevatedWindow") : T("TypingRefused"));
+            status.setText(reply == Connection.ELEVATED_WINDOW ? T("ElevatedWindow")
+                    : reply == Connection.WINDOWS_LOCKED ? T("PcLocked") : T("TypingRefused"));
             status.setTextColor(PocketStyle.ALERT);
         });
     }

@@ -109,7 +109,7 @@ internal sealed class Receiver : IDisposable
     }
 
     /// <param name="status">Recebe a chave da mensagem nas tabelas de Strings; a interface mostra no idioma escolhido.</param>
-    /// <param name="type">Digita o quadro e devolve <see cref="Keyboard.Delivered"/>, <see cref="Keyboard.Refused"/> ou <see cref="Keyboard.BlockedByElevatedWindow"/>.</param>
+    /// <param name="type">Digita o quadro e devolve <see cref="Keyboard.Delivered"/>, <see cref="Keyboard.Refused"/>, <see cref="Keyboard.BlockedByElevatedWindow"/> ou <see cref="Keyboard.WindowsLocked"/>.</param>
     /// <param name="failed">Chamado se o laço parar sem Dispose, para a UI não continuar dizendo que espera conexão.</param>
     internal void Run(Action<string> status, Func<byte, string, byte> type, Func<string, bool> approve, Action failed = null)
     {

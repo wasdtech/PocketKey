@@ -52,6 +52,7 @@ public final class SmokeClient {
             if (!client.send(0, "digitação, ç e ação 🙂") || !client.send(1, "") || !client.send(2, "") ||
                     !client.send(3, "") || client.send(0, "RECUSE")) throw new AssertionError("wrong acknowledgment");
             if (client.deliver(0, "ADMIN") != Connection.ELEVATED_WINDOW) throw new AssertionError("elevated window not reported");
+            if (client.deliver(0, "BLOQUEADO") != Connection.WINDOWS_LOCKED) throw new AssertionError("locked PC not reported");
             ReviewDraft draft = new ReviewDraft();
             draft.edit("Cafe\u0301 👩🏽‍💻\r\nlinha 2");
             var submission = draft.prepare();
