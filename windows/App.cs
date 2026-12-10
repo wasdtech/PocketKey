@@ -258,6 +258,7 @@ internal sealed class App : Form
         updatesMenu.Opening += (sender, args) => menuCheck.Enabled = menuImport.Enabled = !checkingUpdate && approval == null;
         // O botão Atualizações tem o ícone de engrenagem: o idioma fica junto, além do menu da bandeja.
         updatesMenu.Items.Add(LanguageMenu());
+        AddMenuItem(updatesMenu, "AboutLicenses", ShowAbout);
         versionItem = updatesMenu.Items.Add("");
         versionItem.Enabled = false;
 
@@ -267,6 +268,7 @@ internal sealed class App : Form
         var trayRemove = AddMenuItem(menu, "RemovePhone", RemovePhone);
         AddMenuItem(menu, "ImportUpdateFile", () => ImportUpdate());
         menu.Items.Add(LanguageMenu());
+        AddMenuItem(menu, "AboutLicenses", ShowAbout);
         menu.Items.Add(new ToolStripSeparator());
         AddMenuItem(menu, "Exit", () => { exiting = true; Close(); });
         menu.Opening += (sender, args) =>
@@ -1170,6 +1172,74 @@ internal sealed class App : Form
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr window);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+
+    /// <summary>
+    /// Versão, resumo de privacidade e as licenças do PocketKey (MIT) e do QRCoder (MIT). Os textos das licenças vão
+    /// embutidos no executável pelo build e ficam em inglês, que é o texto que vale.
+    /// </summary>
+    private void ShowAbout()
+    {
+        var text = new System.Text.StringBuilder();
+        text.Append(AppName).Append(' ').Append(WindowsUpdate.InstalledVersion.ToString(3)).Append("\r\n\r\n");
+        text.Append(Strings.T("AboutPrivacy")).Append("\r\n\r\n");
+        AppendLicense(text, AppName + " — MIT License", "TecladoWiFi.License.txt");
+        AppendLicense(text, "QRCoder — MIT License", "TecladoWiFi.QRCoderLicense.txt");
+        bool contrast = SystemInformation.HighContrast;
+        using (var dialog = new Form())
+        {
+            dialog.Text = Strings.T("AboutLicenses");
+            dialog.Icon = Icon;
+            dialog.ShowInTaskbar = false;
+            dialog.MinimizeBox = dialog.MaximizeBox = false;
+            dialog.StartPosition = Visible ? FormStartPosition.CenterParent : FormStartPosition.CenterScreen;
+            dialog.ClientSize = new Size(Pixel(560), Pixel(480));
+            dialog.MinimumSize = new Size(Pixel(360), Pixel(300));
+            dialog.Padding = new Padding(Pixel(16));
+            dialog.RightToLeft = RightToLeft;
+            var box = new TextBox
+            {
+                Multiline = true, ReadOnly = true, WordWrap = true, ScrollBars = ScrollBars.Vertical,
+                BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 10),
+                Text = text.ToString(), TabStop = false,
+            };
+            var close = new Button { Text = Strings.T("Close"), Dock = DockStyle.Bottom, Height = Pixel(40), DialogResult = DialogResult.OK };
+            var gap = new Panel { Dock = DockStyle.Bottom, Height = Pixel(12) };
+            if (!contrast)
+            {
+                dialog.BackColor = box.BackColor = Ink;
+                box.ForeColor = TextColor;
+                close.BackColor = Raised;
+                close.ForeColor = TextColor;
+                close.FlatStyle = FlatStyle.Flat;
+                close.FlatAppearance.BorderColor = Border;
+            }
+            dialog.Controls.Add(box);
+            dialog.Controls.Add(gap);
+            dialog.Controls.Add(close);
+            dialog.AcceptButton = dialog.CancelButton = close;
+            dialog.Shown += (sender, args) => { close.Focus(); box.Select(0, 0); };
+            dialog.ShowDialog(Visible ? this : null);
+        }
+    }
+
+    private static void AppendLicense(System.Text.StringBuilder text, string title, string resource)
+    {
+        text.Append("──────────\r\n").Append(title).Append("\r\n\r\n");
+        using (var stream = typeof(App).Assembly.GetManifestResourceStream(resource))
+        {
+            if (stream == null) text.Append("—");
+            else using (var reader = new StreamReader(stream))
+            {
+                // Cada parágrafo vira uma linha só, sem os recuos: a janela pode ser redimensionada.
+                string license = reader.ReadToEnd().Replace("\r\n", "\n").Trim();
+                license = System.Text.RegularExpressions.Regex.Replace(license, "^[ \t]+", "", System.Text.RegularExpressions.RegexOptions.Multiline);
+                license = System.Text.RegularExpressions.Regex.Replace(license, "(?<!\n)\n(?!\n)", " ");
+                license = System.Text.RegularExpressions.Regex.Replace(license, "[ \t]{2,}", " ");
+                text.Append(license.Replace("\n", "\r\n"));
+            }
+        }
+        text.Append("\r\n\r\n");
+    }
 
     private void TogglePause()
     {

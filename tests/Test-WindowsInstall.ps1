@@ -33,7 +33,7 @@ if ((Read-MsiValues 'SELECT `Directory_Parent` FROM `Directory` WHERE `Directory
     throw 'O pacote precisa preservar o caminho no perfil local.'
 }
 $files = @(Read-MsiValues 'SELECT `File` FROM `File`')
-if (@('DesktopExe', 'QrLibrary', 'QrLicense' | Where-Object { $_ -notin $files }).Count -or
+if (@('DesktopExe', 'QrLibrary', 'QrLicense', 'PocketKeyLicense' | Where-Object { $_ -notin $files }).Count -or
     (Read-MsiValues 'SELECT `Version` FROM `File` WHERE `File` = ''DesktopExe''') -ne "$version.0") {
     throw 'O MSI precisa conter os arquivos do app e uma versão que substitua o executável anterior.'
 }
@@ -70,7 +70,7 @@ if ($AdministrativeExtract) {
         -ArgumentList "/a `"$msi`" /qn /norestart TARGETDIR=`"$target`" /l*v `"$log`""
     if ($process.ExitCode -ne 0) { throw "A extração deu código $($process.ExitCode). Veja $log." }
     $contents = @(Get-ChildItem -LiteralPath $target -Recurse -File | ForEach-Object Name)
-    if (@('TecladoWiFi.exe', 'QRCoder.dll', 'QRCoder-LICENSE.txt' | Where-Object { $_ -notin $contents }).Count) {
+    if (@('TecladoWiFi.exe', 'QRCoder.dll', 'QRCoder-LICENSE.txt', 'PocketKey-LICENSE.txt' | Where-Object { $_ -notin $contents }).Count) {
         throw 'A imagem extraída não contém todos os arquivos publicados.'
     }
     Write-Output 'Windows Installer extraiu o executável, a biblioteca e a licença sem instalar o app no perfil atual.'

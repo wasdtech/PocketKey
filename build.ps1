@@ -37,6 +37,8 @@ if ($Target -ne 'Android') {
     $qrcoder = Join-Path $staging 'qrcoder/lib/net40/QRCoder.dll'
     Copy-Item -LiteralPath $qrcoder -Destination $work -Force
     Copy-Item -LiteralPath $qrcoder, $license -Destination $staging
+    $projectLicense = Join-Path $project 'LICENSE'
+    Copy-Item -LiteralPath $projectLicense -Destination (Join-Path $staging 'PocketKey-LICENSE.txt')
     $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
     $app = Join-Path $staging 'TecladoWiFi.exe'
     $versionInfo = Join-Path $staging 'ReleaseVersion.cs'
@@ -47,6 +49,7 @@ if ($Target -ne 'Android') {
     Copy-Item -LiteralPath $appIcon -Destination $staging
     $appArguments = @('/nologo', '/target:winexe', '/codepage:65001', '/r:System.Security.dll', "/out:$app", "/r:$qrcoder",
         '/r:System.IO.Compression.dll', "/resource:$updateCertificate,TecladoWiFi.UpdatePublic.cer", "/resource:$appIcon,TecladoWiFi.Icon.ico",
+        "/resource:$projectLicense,TecladoWiFi.License.txt", "/resource:$license,TecladoWiFi.QRCoderLicense.txt",
         "/win32icon:$appIcon", "/win32manifest:$appManifest", $versionInfo,
         (Join-Path $project 'windows/App.cs'), (Join-Path $project 'windows/Strings.cs'), (Join-Path $project 'windows/Receiver.cs'),
         (Join-Path $project 'windows/Keyboard.cs'), (Join-Path $project 'windows/PairingStore.cs'), (Join-Path $project 'windows/NetworkCheck.cs'),
@@ -81,6 +84,7 @@ if ($Target -ne 'Windows') {
     $assets = Join-Path $staging 'assets'
     New-Item -ItemType Directory -Force -Path $classes, $dex, $assets | Out-Null
     Copy-Item -LiteralPath $zxingLicense -Destination $assets
+    Copy-Item -LiteralPath (Join-Path $project 'LICENSE') -Destination (Join-Path $assets 'PocketKey-LICENSE.txt')
     Copy-Item -LiteralPath $updateCertificate -Destination $assets
     $sources = @(Get-ChildItem -LiteralPath (Join-Path $project 'android/src') -Recurse -Filter '*.java' |
         ForEach-Object { $_.FullName })

@@ -62,4 +62,10 @@ For a test APK without the release key, use `-Target Android -SigningMode Develo
 
 ## License
 
-PocketKey is released under the [MIT license](LICENSE). Third-party components keep their own licenses: [QRCoder](https://github.com/codebude/QRCoder) (MIT) on Windows and [ZXing](https://github.com/zxing/zxing) (Apache 2.0) on Android.
+PocketKey is released under the [MIT license](LICENSE). Third-party components keep their own licenses: [QRCoder](https://github.com/codebude/QRCoder) (MIT) on Windows and [ZXing](https://github.com/zxing/zxing) (Apache 2.0) on Android. In the app, the license texts are under **About and licenses**.
+
+Only use PocketKey on computers you are allowed to control.
+
+## Privacy
+
+PocketKey does not collect personal data and has no servers of its own. Text goes straight from the phone to the PC over the local network, encrypted. See the [privacy policy](PRIVACY.md).

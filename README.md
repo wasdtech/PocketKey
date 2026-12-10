@@ -64,4 +64,10 @@ Para um APK de teste, sem a chave de distribuição, use `-Target Android -Signi
 
 ## Licença
 
-O PocketKey é distribuído sob a [licença MIT](LICENSE). Os componentes de terceiros mantêm as próprias licenças: [QRCoder](https://github.com/codebude/QRCoder) (MIT) no Windows e [ZXing](https://github.com/zxing/zxing) (Apache 2.0) no Android.
+O PocketKey é distribuído sob a [licença MIT](LICENSE). Os componentes de terceiros mantêm as próprias licenças: [QRCoder](https://github.com/codebude/QRCoder) (MIT) no Windows e [ZXing](https://github.com/zxing/zxing) (Apache 2.0) no Android. No app, os textos das licenças ficam em **Sobre e licenças**.
+
+Use o PocketKey só em computadores que você tem permissão para controlar.
+
+## Privacidade
+
+O PocketKey não coleta dados pessoais e não tem servidores próprios. O texto vai do celular direto para o PC pela rede local, cifrado. Veja a [política de privacidade](PRIVACIDADE.md).

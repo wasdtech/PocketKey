@@ -294,6 +294,45 @@ public final class MainActivity extends Activity {
         // Idioma: o nome traz "Language" para quem caiu numa língua que não lê.
         String language = T("Language") + ("en".equals(Strings.code()) ? "" : " (Language)");
         layout.addView(PocketStyle.alignStart(PocketStyle.icon(quietButton(language, this::chooseLanguage), "language", false)));
+        layout.addView(PocketStyle.alignStart(PocketStyle.icon(quietButton(T("AboutLicenses"), this::showAbout), "info", false)));
+    }
+
+    /**
+     * Versão, resumo de privacidade e as licenças do PocketKey (MIT) e do ZXing (Apache 2.0), lidas dos assets que o
+     * build copia para o APK. O texto das licenças fica em inglês, que é o que vale.
+     */
+    private void showAbout() {
+        String version = "";
+        try { version = " " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
+        catch (PackageManager.NameNotFoundException ignored) { }
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        StringBuilder text = new StringBuilder(T("AboutPrivacy")).append("\n\n");
+        appendLicense(text, "PocketKey — MIT License", "PocketKey-LICENSE.txt");
+        appendLicense(text, "ZXing — Apache License 2.0", "ZXing-LICENSE.txt");
+        TextView body = new TextView(builder.getContext());
+        body.setText(text.toString().trim());
+        body.setTextSize(14);
+        body.setTextIsSelectable(true);
+        body.setPadding(dp(24), dp(8), dp(24), dp(8));
+        ScrollView scroll = new ScrollView(builder.getContext());
+        scroll.addView(body);
+        AppLanguage.show(builder.setTitle("PocketKey" + version).setView(scroll).setPositiveButton(T("Back"), null));
+    }
+
+    private void appendLicense(StringBuilder text, String title, String asset) {
+        text.append("──────────\n").append(title).append("\n\n");
+        try (java.io.InputStream input = getAssets().open(asset)) {
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            for (int read; (read = input.read(buffer)) > 0;) bytes.write(buffer, 0, read);
+            // O arquivo quebra as linhas em 80 colunas e alinha com espaços; na tela estreita isso corta as frases ao
+            // meio. Cada parágrafo vira uma linha só, sem os recuos.
+            text.append(new String(bytes.toByteArray(), java.nio.charset.StandardCharsets.UTF_8).replace("\r\n", "\n").trim()
+                    .replaceAll("(?m)^[ \t]+", "").replaceAll("(?<!\n)\n(?!\n)", " ").replaceAll("[ \t]{2,}", " "));
+        } catch (java.io.IOException missing) {
+            text.append("—");
+        }
+        text.append("\n\n");
     }
 
     /** Lista os idiomas, cada um na própria língua; a escolha fica salva e a tela é refeita no novo idioma. */
