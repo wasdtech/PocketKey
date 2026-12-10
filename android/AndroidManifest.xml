@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="br.com.tecladowifi" android:versionCode="15" android:versionName="0.9.1">
+    package="br.com.tecladowifi" android:versionCode="16" android:versionName="0.9.2">
     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Só para dizer por que o PC não respondeu (fora do Wi-Fi, outra rede); não dá acesso a nada além do estado da rede. -->
